@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>自由心智圖 - 互動學習平台</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  
+  <style>
+    body {
+      font-family: 'Noto Sans TC', 'Inter', system-ui, -apple-system, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none; /* 停用瀏覽器預設縮放與捲動，確保拖曳流暢 */
+      overflow: hidden;
+    }
+
+    /* 心智圖畫布點狀網格背景 */
+    .bg-dot-grid {
+      background-color: #f8fafc;
+      background-image: radial-gradient(#cbd5e1 1.5px, transparent 1.5px);
+      background-size: 26px 26px;
+    }
+
+    /* 概念卡片樣式 */
+    .concept-card {
+      position: absolute;
+      width: max-content;
+      max-width: 280px;
+      min-width: 72px;
+      min-height: 56px;
+      word-break: break-word;
+      background: #fef3c7; /* 配合單元主題採用溫暖琥珀淡色調，視覺清晰舒適 */
+      color: #1e293b;
+      border: 1.5px solid #d97706;
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: var(--card-font-size, 13px);
+      font-weight: 500;
+      line-height: 1.4;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      cursor: grab;
+      touch-action: none;
+      box-shadow: 0 3px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+      transition: border-color 0.15s, outline 0.15s, box-shadow 0.15s, transform 0.1s;
+      z-index: 20;
+    }
+
+    /* 核心主題卡片（紅色強調框） */
+    .concept-card.is-core {
+      background: #fffbeb;
+      border: 2.5px solid #ef4444 !important;
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2), 0 6px 12px -2px rgba(239, 68, 68, 0.25) !important;
+      font-weight: 700;
+      font-size: calc(var(--card-font-size, 13px) + 1px);
+      color: #0f172a;
+    }
+
+    .concept-card.is-dragging {
+      opacity: 0.95;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.25), 0 8px 10px -6px rgba(0, 0, 0, 0.15);
+      cursor: grabbing !important;
+      z-index: 60 !important;
+      transform: scale(1.03);
+    }
+
+    .concept-card.is-selected {
+      border-color: #2563eb !important;
+      outline: 3px solid #3b82f6 !important;
+      box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.35), 0 10px 15px -3px rgba(0, 0, 0, 0.15) !important;
+      z-index: 45 !important;
+    }
+
+    /* 連接埠（四方位藍點）：移到詞卡邊緣外側，卡片本體區域一律是拖曳移動 */
+    .port {
+      width: 12px;
+      height: 12px;
+      background-color: #3b82f6;
+      border: 2px solid #ffffff;
+      border-radius: 50%;
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s, scale 0.15s, background-color 0.15s;
+      cursor: crosshair;
+      z-index: 30;
+      touch-action: none;
+    }
+
+    /* 僅在滑過或選取詞卡時才顯示並可操作 */
+    .concept-card:hover .port,
+    .concept-card.is-selected .port {
+      opacity: 0.9;
+      pointer-events: auto;
+      scale: 1.1;
+    }
+
+    /* 感應範圍只略大於圓點本身，避免誤觸；觸控裝置放大 */
+    .port::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+    }
+    @media (pointer: coarse) {
+      .port::before { inset: -11px; }
+    }
+
+    .concept-card .port:hover,
+    .concept-card .port:active {
+      scale: 1.4;
+      background-color: #1d4ed8;
+      opacity: 1;
+    }
+
+    .concept-card.is-dragging .port { pointer-events: none; opacity: 0; }
+
+    .port-top { top: -16px; left: calc(50% - 6px); }
+    .port-bottom { bottom: -16px; left: calc(50% - 6px); }
+    .port-left { left: -16px; top: calc(50% - 6px); }
+    .port-right { right: -16px; top: calc(50% - 6px); }
+
+    /* SVG 連線圖層與互動元件 */
+    #svgLayer {
+      pointer-events: none;
+      z-index: 30;
+    }
+
+    #cardsContainer {
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .concept-card {
+      pointer-events: auto;
+    }
+
+    #linesGroup {
+      pointer-events: auto;
+    }
+
+    .connection-group {
+      cursor: pointer;
+    }
+
+    .connection-line {
+      stroke: #475569;
+      stroke-width: 2.5;
+      fill: none;
+      transition: stroke 0.15s, stroke-width 0.15s;
+      pointer-events: stroke;
+      cursor: pointer;
+    }
+
+    /* 隱形加寬點擊區，方便點擊刪除連線 */
+    .connection-hitbox {
+      stroke: transparent;
+      stroke-width: 22px;
+      fill: none;
+      pointer-events: stroke;
+      cursor: pointer;
+    }
+
+    .connection-group:hover .connection-line {
+      stroke: #ef4444;
+      stroke-width: 3.5;
+    }
+
+    .delete-line-btn {
+      pointer-events: all !important;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    .connection-group:hover .delete-line-btn {
+      transform-origin: center;
+      transform: scale(1.18);
+    }
+  
+    #viewport.is-panning { cursor: grabbing !important; }
+
+    /* 詞卡小工具列（編輯／設為主題／刪除） */
+    .card-tools { position:absolute; top:-15px; right:-6px; display:none; gap:4px; z-index:40; }
+    .concept-card:hover .card-tools, .concept-card.is-selected .card-tools { display:flex; }
+    .card-tools button { width:24px; height:24px; border-radius:50%; background:#fff; border:1.5px solid #94a3b8; color:#475569; font-size:11px; display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 1px 3px rgba(0,0,0,.15); }
+    .card-tools button:hover { background:#f1f5f9; border-color:#2563eb; color:#2563eb; }
+    .card-tools button.del:hover { border-color:#ef4444; color:#ef4444; }
+  </style>
+</head>
+<body class="h-screen w-screen overflow-hidden flex flex-col bg-slate-100 text-slate-800">
+
+  <header class="bg-white border-b border-slate-200 px-4 py-2.5 flex items-center justify-between shadow-sm z-30 flex-shrink-0">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold text-lg shadow-md shadow-amber-200">
+        <i class="fa-solid fa-diagram-project"></i>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-base font-bold text-slate-900 leading-tight">自由心智圖</h1>
+          <span class="text-[11px] text-slate-400 font-normal ml-0.5" style="touch-action:auto;">依<a href="https://www.blogger.com/profile/16357922945907015809" target="_blank" rel="noopener noreferrer" class="text-slate-500 underline hover:text-amber-600">張崴耑</a><a href="https://taisoci.blogspot.com/2026/11/blog-post.html" target="_blank" rel="noopener noreferrer" class="text-slate-500 underline hover:text-amber-600">心智圖互動平台改寫</a></span>
+        </div>
+        <p class="text-xs text-slate-500 hidden sm:block">自行新增詞卡、拖曳排列並建立階層關聯</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <div class="flex items-center rounded-lg border border-slate-200 bg-slate-50/50 overflow-hidden" title="調整方塊文字大小">
+        <button id="fontDownBtn" type="button" class="px-2 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-200/70 transition" title="縮小文字">A-</button>
+        <span class="w-[1px] h-3.5 bg-slate-200"></span>
+        <button id="fontUpBtn" type="button" class="px-2 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-200/70 transition" title="放大文字">A+</button>
+      </div>
+
+      <button id="recenterBtn" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition" title="將畫面移到詞卡所在位置">
+        <i class="fa-solid fa-crosshairs"></i><span class="hidden sm:inline">回到詞卡</span>
+      </button>
+
+      <button id="clearLinesBtn" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition" title="清除畫面上所有連線">
+        <i class="fa-solid fa-link-slash"></i><span class="hidden sm:inline">清空連線</span>
+      </button>
+
+      <button id="clearAllBtn" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition" title="刪除所有詞卡與連線">
+        <i class="fa-solid fa-trash-can"></i><span class="hidden sm:inline">清空全部</span>
+      </button>
+
+      <button id="exportBtn" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm shadow-emerald-200 transition">
+        <i class="fa-solid fa-download"></i><span>匯出圖片</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 新增詞卡列 -->
+  <div class="bg-amber-50/95 border-b border-amber-200/80 px-4 py-2 text-xs text-amber-950 flex items-center gap-3 z-20 flex-shrink-0">
+    <div class="flex items-center gap-2 flex-shrink-0">
+      <input id="cardInput" type="text" maxlength="60" placeholder="輸入詞卡文字，按 Enter 新增" autocomplete="off"
+        class="w-48 sm:w-72 px-3 py-1.5 rounded-lg border border-amber-300 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400" style="user-select:text; -webkit-user-select:text;">
+      <button id="addCardBtn" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+        <i class="fa-solid fa-plus"></i><span>新增詞卡</span>
+      </button>
+    </div>
+    <div class="hidden md:flex items-center gap-2 overflow-x-auto whitespace-nowrap flex-1">
+      <span>① 拖曳詞卡排列位置；拖曳空白處或滾輪可移動畫布</span><span class="text-amber-300">|</span>
+      <span>② <strong>快速連線</strong>：點詞卡 A 再點詞卡 B（或拖曳藍點）</span><span class="text-amber-300">|</span>
+      <span>③ 點連線上的 <strong class="text-rose-600">✕</strong> 取消連線</span><span class="text-amber-300">|</span>
+      <span>④ 詞卡右上角可編輯、設為主題、刪除</span>
+    </div>
+    <div class="ml-auto flex items-center gap-3 text-slate-600 flex-shrink-0">
+      <span>詞卡：<strong id="cardCount" class="text-amber-700 font-bold">0</strong></span>
+      <span>連線：<strong id="connCount" class="text-amber-700 font-bold">0</strong></span>
+    </div>
+  </div>
+
+  <main class="relative flex-1 w-full h-full overflow-hidden">
+    <div id="viewport" class="absolute inset-0 bg-dot-grid cursor-grab overflow-hidden">
+      <div id="world" class="absolute left-0 top-0 origin-top-left" style="width: 4000px; height: 3000px; pointer-events: none;">
+        <svg id="svgLayer" class="absolute inset-0 w-full h-full pointer-events-none" style="overflow: visible;">
+          <g id="linesGroup"></g>
+          <path id="tempLine" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="6,6" fill="none" class="hidden pointer-events-none"></path>
+        </svg>
+        <div id="cardsContainer" class="absolute inset-0 w-full h-full pointer-events-none"></div>
+      </div>
+      <div id="emptyHint" class="absolute inset-0 flex items-center justify-center pointer-events-none text-slate-400 text-sm">
+        在上方輸入文字並按 Enter，新增第一張詞卡
+      </div>
+    </div>
+  </main>
+
+  <div id="toast" class="fixed bottom-6 left-1/2 transform -translate-x-1/2 z-50 bg-slate-900/90 text-white px-4 py-2 rounded-full shadow-lg text-xs font-medium flex items-center gap-2 pointer-events-none opacity-0 transition-opacity duration-200">
+    <i id="toastIcon" class="fa-solid fa-circle-info text-amber-400"></i>
+    <span id="toastMsg">提示訊息</span>
+  </div>
+
+  <script>
+    let cards = [];
+    let connections = [];
+    let cardSeq = 0;
+
+    let draggingCardId = null;
+    let dragPointerOffset = { x: 0, y: 0 };
+    let pointerMovedFar = false;
+    let pointerDownStart = { x: 0, y: 0 };
+
+    let isConnecting = false;
+    let connectionSource = null;
+    let selectedNodeId = null;
+
+    const viewport = document.getElementById('viewport');
+    const svgLayer = document.getElementById('svgLayer');
+    const linesGroup = document.getElementById('linesGroup');
+    const tempLine = document.getElementById('tempLine');
+    const cardsContainer = document.getElementById('cardsContainer');
+    const connCountEl = document.getElementById('connCount');
+    const cardCountEl = document.getElementById('cardCount');
+    const emptyHint = document.getElementById('emptyHint');
+    const cardInput = document.getElementById('cardInput');
+    const addCardBtn = document.getElementById('addCardBtn');
+    const exportBtn = document.getElementById('exportBtn');
+    const clearAllBtn = document.getElementById('clearAllBtn');
+    const clearLinesBtn = document.getElementById('clearLinesBtn');
+    const fontDownBtn = document.getElementById('fontDownBtn');
+    const fontUpBtn = document.getElementById('fontUpBtn');
+    const toast = document.getElementById('toast');
+    const toastMsg = document.getElementById('toastMsg');
+
+    let currentFontSize = 13;
+    const MIN_FONT_SIZE = 12;
+    const MAX_FONT_SIZE = 18;
+
+    // 畫布平移（世界座標 = 螢幕座標 - 平移量），畫布可無限延伸
+    let panX = 0, panY = 0;
+    let panning = null;
+    let lastPointer = { x: 0, y: 0 };
+    let autoPanRaf = null;
+
+    function applyPan() {
+      document.getElementById('world').style.transform = `translate(${panX}px, ${panY}px)`;
+      viewport.style.backgroundPosition = `${panX}px ${panY}px`;
+    }
+
+    function recenter() {
+      const vw = viewport.clientWidth, vh = viewport.clientHeight;
+      if (!cards.length) { panX = 0; panY = 0; applyPan(); return; }
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      cards.forEach(c => {
+        const el = document.getElementById(`card-${c.id}`);
+        minX = Math.min(minX, c.x); minY = Math.min(minY, c.y);
+        maxX = Math.max(maxX, c.x + (el ? el.offsetWidth : 176));
+        maxY = Math.max(maxY, c.y + (el ? el.offsetHeight : 58));
+      });
+      panX = (maxX - minX) <= vw - 40 ? (vw - (maxX - minX)) / 2 - minX : 20 - minX;
+      panY = (maxY - minY) <= vh - 40 ? (vh - (maxY - minY)) / 2 - minY : 20 - minY;
+      applyPan();
+    }
+
+    // 新增詞卡：先由左而右預排在目前畫面下方，且不與其他詞卡重疊
+    function addCard(text) {
+      text = (text || '').trim();
+      if (!text) { showToast('請先輸入詞卡文字'); return; }
+
+      const card = { id: 'c' + (++cardSeq), text, isCore: cards.length === 0, x: -99999, y: -99999, width: 0, height: 58 };
+      cards.push(card);
+      renderCards();
+      placeInTray(card);
+      updateCounts();
+      showToast(`已新增詞卡「${text}」`);
+    }
+
+    function placeInTray(card) {
+      const el = document.getElementById(`card-${card.id}`);
+      if (!el) return;
+      const w = el.offsetWidth, h = el.offsetHeight;
+      const vw = viewport.clientWidth, vh = viewport.clientHeight;
+      const left = -panX + 16;
+      const right = Math.max(-panX + vw - 16, left + w);
+      const bottom = -panY + vh - 16;
+      const gap = 10, pitch = 70, step = 2;
+
+      const others = cards.filter(c => c !== card).map(c => {
+        const e = document.getElementById(`card-${c.id}`);
+        return { x: c.x, y: c.y, w: e ? e.offsetWidth : 176, h: e ? e.offsetHeight : 58 };
+      });
+      const hit = (x, y) => others.some(o =>
+        x < o.x + o.w + gap && x + w + gap > o.x && y < o.y + o.h + gap && y + h + gap > o.y);
+
+      let pos = null;
+      for (let r = 0; r < 80 && !pos; r++) {
+        const y = bottom - h - r * pitch;
+        for (let x = left; x + w <= right; x += step) {
+          if (!hit(x, y)) { pos = { x, y }; break; }
+        }
+      }
+      if (!pos) pos = { x: left, y: bottom - h - 80 * pitch };
+
+      card.x = pos.x; card.y = pos.y;
+      el.style.left = `${card.x}px`;
+      el.style.top = `${card.y}px`;
+      renderLines();
+    }
+
+    function renderCards() {
+      cardsContainer.innerHTML = '';
+
+      cards.forEach(card => {
+        const cardEl = document.createElement('div');
+        cardEl.id = `card-${card.id}`;
+        cardEl.dataset.id = card.id;
+        cardEl.className = `concept-card ${card.isCore ? 'is-core' : ''}`;
+        cardEl.style.left = `${card.x}px`;
+        cardEl.style.top = `${card.y}px`;
+
+        const textSpan = document.createElement('span');
+        textSpan.textContent = card.text;
+        textSpan.className = "pointer-events-none select-none";
+        cardEl.appendChild(textSpan);
+
+        ['top', 'bottom', 'left', 'right'].forEach(dir => {
+          const port = document.createElement('div');
+          port.className = `port port-${dir}`;
+          port.dataset.nodeId = card.id;
+          port.dataset.port = dir;
+          port.title = "按住拖曳連線";
+          port.addEventListener('pointerdown', (e) => startConnecting(e, card.id, dir));
+          cardEl.appendChild(port);
+        });
+
+        // 小工具列
+        const tools = document.createElement('div');
+        tools.className = 'card-tools';
+        const mk = (cls, icon, title, fn) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = cls; b.title = title;
+          b.innerHTML = `<i class="fa-solid ${icon}"></i>`;
+          b.addEventListener('pointerdown', (e) => e.stopPropagation());
+          b.addEventListener('click', (e) => { e.stopPropagation(); fn(card.id); });
+          return b;
+        };
+        tools.appendChild(mk('', 'fa-pen', '編輯文字', editCard));
+        tools.appendChild(mk('', 'fa-star', '設為／取消主題（紅框）', toggleCore));
+        tools.appendChild(mk('del', 'fa-xmark', '刪除詞卡', deleteCard));
+        cardEl.appendChild(tools);
+
+        cardEl.addEventListener('pointerdown', (e) => onCardPointerDown(e, card.id));
+        cardEl.addEventListener('dblclick', () => editCard(card.id));
+        cardsContainer.appendChild(cardEl);
+      });
+
+      updateSelectionVisuals();
+      renderLines();
+    }
+
+    function editCard(id) {
+      const card = cards.find(c => c.id === id);
+      if (!card) return;
+      const t = prompt('編輯詞卡文字：', card.text);
+      if (t === null) return;
+      const v = t.trim();
+      if (!v) { showToast('詞卡文字不可為空'); return; }
+      card.text = v;
+      renderCards();
+    }
+
+    function toggleCore(id) {
+      const card = cards.find(c => c.id === id);
+      if (!card) return;
+      card.isCore = !card.isCore;
+      renderCards();
+    }
+
+    function deleteCard(id) {
+      const card = cards.find(c => c.id === id);
+      if (!card) return;
+      cards = cards.filter(c => c.id !== id);
+      connections = connections.filter(c => c.fromId !== id && c.toId !== id);
+      if (selectedNodeId === id) selectedNodeId = null;
+      renderCards();
+      updateCounts();
+      showToast(`已刪除詞卡「${card.text}」`);
+    }
+
+    function onCardPointerDown(e, cardId) {
+      if (e.target.classList.contains('port')) return;
+      e.stopPropagation();
+
+      const card = cards.find(c => c.id === cardId);
+      if (!card) return;
+
+      const rect = viewport.getBoundingClientRect();
+      draggingCardId = cardId;
+      lastPointer = { x: e.clientX, y: e.clientY };
+      dragPointerOffset.x = (e.clientX - rect.left - panX) - card.x;
+      dragPointerOffset.y = (e.clientY - rect.top - panY) - card.y;
+      pointerDownStart = { x: e.clientX, y: e.clientY };
+      pointerMovedFar = false;
+
+      const cardEl = document.getElementById(`card-${cardId}`);
+      if (cardEl) {
+        cardEl.classList.add('is-dragging');
+        cardsContainer.appendChild(cardEl);
+      }
+
+      window.addEventListener('pointermove', onCardPointerMove);
+      window.addEventListener('pointerup', onCardPointerUp);
+      window.addEventListener('pointercancel', onCardPointerUp);
+      if (!autoPanRaf) autoPanRaf = requestAnimationFrame(autoPanLoop);
+    }
+
+    function updateDraggedCard() {
+      const card = cards.find(c => c.id === draggingCardId);
+      if (!card) return;
+      const rect = viewport.getBoundingClientRect();
+      card.x = lastPointer.x - rect.left - panX - dragPointerOffset.x;
+      card.y = lastPointer.y - rect.top - panY - dragPointerOffset.y;
+      const el = document.getElementById(`card-${card.id}`);
+      if (el) { el.style.left = `${card.x}px`; el.style.top = `${card.y}px`; }
+      renderLines();
+    }
+
+    function onCardPointerMove(e) {
+      if (!draggingCardId) return;
+      if (Math.abs(e.clientX - pointerDownStart.x) > 4 || Math.abs(e.clientY - pointerDownStart.y) > 4) {
+        pointerMovedFar = true;
+      }
+      lastPointer = { x: e.clientX, y: e.clientY };
+      if (pointerMovedFar) updateDraggedCard();
+    }
+
+    // 拖曳詞卡到畫面邊緣時，自動延伸移動畫布
+    function autoPanLoop() {
+      if (!draggingCardId) { autoPanRaf = null; return; }
+      if (pointerMovedFar) {
+        const rect = viewport.getBoundingClientRect();
+        const edge = 48, max = 14;
+        const px = lastPointer.x - rect.left, py = lastPointer.y - rect.top;
+        const f = (d) => Math.min(1, d / edge);
+        let dx = 0, dy = 0;
+        if (px < edge) dx = max * f(edge - px); else if (px > rect.width - edge) dx = -max * f(px - (rect.width - edge));
+        if (py < edge) dy = max * f(edge - py); else if (py > rect.height - edge) dy = -max * f(py - (rect.height - edge));
+        if (dx || dy) { panX += dx; panY += dy; applyPan(); updateDraggedCard(); }
+      }
+      autoPanRaf = requestAnimationFrame(autoPanLoop);
+    }
+
+    function onCardPointerUp() {
+      const finishedId = draggingCardId;
+      if (finishedId) {
+        const cardEl = document.getElementById(`card-${finishedId}`);
+        if (cardEl) cardEl.classList.remove('is-dragging');
+        if (!pointerMovedFar) handleCardTap(finishedId);
+      }
+      draggingCardId = null;
+      window.removeEventListener('pointermove', onCardPointerMove);
+      window.removeEventListener('pointerup', onCardPointerUp);
+      window.removeEventListener('pointercancel', onCardPointerUp);
+    }
+
+    function handleCardTap(cardId) {
+      if (selectedNodeId === cardId) { clearSelection(); return; }
+
+      if (selectedNodeId && selectedNodeId !== cardId) {
+        const best = getBestPortsBetween(selectedNodeId, cardId);
+        createConnectionBetween(selectedNodeId, cardId, best.fromPort, best.toPort);
+        clearSelection();
+        return;
+      }
+
+      selectedNodeId = cardId;
+      updateSelectionVisuals();
+      const card = cards.find(c => c.id === cardId);
+      if (card) showToast(`已選取「${card.text}」，點擊另一張詞卡即可自動連線`);
+    }
+
+    function getBestPortsBetween(idA, idB) {
+      const cardA = cards.find(c => c.id === idA);
+      const cardB = cards.find(c => c.id === idB);
+      if (!cardA || !cardB) return { fromPort: 'right', toPort: 'left' };
+
+      const dx = cardB.x - cardA.x;
+      const dy = cardB.y - cardA.y;
+
+      if (Math.abs(dx) > Math.abs(dy)) {
+        return dx >= 0 ? { fromPort: 'right', toPort: 'left' } : { fromPort: 'left', toPort: 'right' };
+      }
+      return dy >= 0 ? { fromPort: 'bottom', toPort: 'top' } : { fromPort: 'top', toPort: 'bottom' };
+    }
+
+    function clearSelection() {
+      selectedNodeId = null;
+      updateSelectionVisuals();
+    }
+
+    function updateSelectionVisuals() {
+      document.querySelectorAll('.concept-card').forEach(el => {
+        el.classList.toggle('is-selected', el.dataset.id === selectedNodeId);
+      });
+    }
+
+    function createConnectionBetween(fromId, toId, fromPort = 'right', toPort = 'left') {
+      if (!fromId || !toId || fromId === toId) return;
+
+      const exists = connections.some(c =>
+        (c.fromId === fromId && c.toId === toId) || (c.fromId === toId && c.toId === fromId));
+
+      if (!exists) {
+        connections.push({
+          id: 'conn-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          fromId, toId, fromPort, toPort
+        });
+        renderLines();
+        updateCounts();
+        const a = cards.find(c => c.id === fromId);
+        const b = cards.find(c => c.id === toId);
+        showToast(`已連結「${a ? a.text : ''}」與「${b ? b.text : ''}」`);
+      } else {
+        showToast('兩張詞卡間已建立連線');
+      }
+    }
+
+    function getPortCoordinates(nodeId, portDir) {
+      const card = cards.find(c => c.id === nodeId);
+      if (!card) return { x: 0, y: 0 };
+
+      const cardEl = document.getElementById(`card-${nodeId}`);
+      const width = cardEl ? cardEl.offsetWidth : card.width;
+      const height = cardEl ? cardEl.offsetHeight : card.height;
+
+      switch (portDir) {
+        case 'top': return { x: card.x + width / 2, y: card.y };
+        case 'bottom': return { x: card.x + width / 2, y: card.y + height };
+        case 'left': return { x: card.x, y: card.y + height / 2 };
+        case 'right': return { x: card.x + width, y: card.y + height / 2 };
+        default: return { x: card.x + width / 2, y: card.y + height / 2 };
+      }
+    }
+
+    function getBezierControlPoints(p1, p2, dir1, dir2) {
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const curvature = Math.max(35, Math.min(dist * 0.45, 140));
+
+      let cp1 = { x: p1.x, y: p1.y };
+      let cp2 = { x: p2.x, y: p2.y };
+
+      if (dir1 === 'right') cp1.x += curvature;
+      else if (dir1 === 'left') cp1.x -= curvature;
+      else if (dir1 === 'top') cp1.y -= curvature;
+      else if (dir1 === 'bottom') cp1.y += curvature;
+
+      if (dir2 === 'right') cp2.x += curvature;
+      else if (dir2 === 'left') cp2.x -= curvature;
+      else if (dir2 === 'top') cp2.y -= curvature;
+      else if (dir2 === 'bottom') cp2.y += curvature;
+
+      return { cp1, cp2 };
+    }
+
+    function getBezierMidpoint(p1, p2, cp1, cp2, t = 0.5) {
+      const mt = 1 - t;
+      const mt2 = mt * mt;
+      const mt3 = mt2 * mt;
+      const t2 = t * t;
+      const t3 = t2 * t;
+
+      return {
+        x: mt3 * p1.x + 3 * mt2 * t * cp1.x + 3 * mt * t2 * cp2.x + t3 * p2.x,
+        y: mt3 * p1.y + 3 * mt2 * t * cp1.y + 3 * mt * t2 * cp2.y + t3 * p2.y
+      };
+    }
+
+    function buildBezierPath(p1, p2, dir1, dir2) {
+      const { cp1, cp2 } = getBezierControlPoints(p1, p2, dir1, dir2);
+      return `M ${p1.x} ${p1.y} C ${cp1.x} ${cp1.y}, ${cp2.x} ${cp2.y}, ${p2.x} ${p2.y}`;
+    }
+
+    function renderLines() {
+      linesGroup.innerHTML = '';
+
+      connections.forEach(conn => {
+        const p1 = getPortCoordinates(conn.fromId, conn.fromPort);
+        const p2 = getPortCoordinates(conn.toId, conn.toPort);
+        const { cp1, cp2 } = getBezierControlPoints(p1, p2, conn.fromPort, conn.toPort);
+        const pathData = `M ${p1.x} ${p1.y} C ${cp1.x} ${cp1.y}, ${cp2.x} ${cp2.y}, ${p2.x} ${p2.y}`;
+        const mid = getBezierMidpoint(p1, p2, cp1, cp2, 0.5);
+
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('class', 'connection-group');
+
+        const hitbox = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        hitbox.setAttribute('d', pathData);
+        hitbox.setAttribute('class', 'connection-hitbox');
+        hitbox.setAttribute('title', '點擊取消此連線');
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', pathData);
+        path.setAttribute('class', 'connection-line');
+        path.setAttribute('data-conn-id', conn.id);
+
+        const delBtnGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        delBtnGroup.setAttribute('transform', `translate(${mid.x}, ${mid.y})`);
+        delBtnGroup.setAttribute('class', 'delete-line-btn');
+        delBtnGroup.setAttribute('title', '點擊取消此連線');
+
+        const hitArea = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        hitArea.setAttribute('r', '18');
+        hitArea.setAttribute('fill', 'transparent');
+
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('r', '10');
+        circle.setAttribute('fill', '#ffffff');
+        circle.setAttribute('stroke', '#ef4444');
+        circle.setAttribute('stroke-width', '2');
+
+        const xText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        xText.setAttribute('text-anchor', 'middle');
+        xText.setAttribute('dominant-baseline', 'central');
+        xText.setAttribute('font-size', '11');
+        xText.setAttribute('font-weight', 'bold');
+        xText.setAttribute('fill', '#ef4444');
+        xText.style.pointerEvents = 'none';
+        xText.textContent = '✕';
+
+        delBtnGroup.appendChild(hitArea);
+        delBtnGroup.appendChild(circle);
+        delBtnGroup.appendChild(xText);
+
+        const removeConn = (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          deleteConnection(conn.id);
+        };
+
+        delBtnGroup.addEventListener('pointerdown', removeConn);
+        delBtnGroup.addEventListener('click', removeConn);
+        hitbox.addEventListener('pointerdown', removeConn);
+        hitbox.addEventListener('click', removeConn);
+
+        g.appendChild(path);
+        g.appendChild(hitbox);
+        g.appendChild(delBtnGroup);
+        linesGroup.appendChild(g);
+      });
+    }
+
+    function deleteConnection(connId) {
+      const conn = connections.find(c => c.id === connId);
+      let summary = '';
+      if (conn) {
+        const fromCard = cards.find(c => c.id === conn.fromId);
+        const toCard = cards.find(c => c.id === conn.toId);
+        if (fromCard && toCard) {
+          summary = `「${fromCard.text}」與「${toCard.text}」`;
+        }
+      }
+
+      connections = connections.filter(c => c.id !== connId);
+      renderLines();
+      updateCounts();
+      showToast(summary ? `已取消連線：${summary}` : '已取消連線');
+    }
+
+    // 拖曳藍點拉線邏輯
+    function startConnecting(e, nodeId, portDir) {
+      e.stopPropagation();
+      isConnecting = true;
+      const startPt = getPortCoordinates(nodeId, portDir);
+      connectionSource = { nodeId, portDir, x: startPt.x, y: startPt.y };
+
+      linesGroup.style.pointerEvents = 'none';
+
+      tempLine.classList.remove('hidden');
+      window.addEventListener('pointermove', onConnectingMove);
+      window.addEventListener('pointerup', onConnectingEnd);
+    }
+
+    function onConnectingMove(e) {
+      if (!isConnecting || !connectionSource) return;
+      const rect = viewport.getBoundingClientRect();
+      const currentPos = {
+        x: e.clientX - rect.left - panX,
+        y: e.clientY - rect.top - panY
+      };
+      const pathData = buildBezierPath(connectionSource, currentPos, connectionSource.portDir, 'left');
+      tempLine.setAttribute('d', pathData);
+    }
+
+    function onConnectingEnd(e) {
+      if (!isConnecting) return;
+
+      const targetEl = document.elementFromPoint(e.clientX, e.clientY);
+      handleConnectionTarget(targetEl);
+
+      isConnecting = false;
+      connectionSource = null;
+      tempLine.classList.add('hidden');
+      linesGroup.style.pointerEvents = 'auto';
+      window.removeEventListener('pointermove', onConnectingMove);
+      window.removeEventListener('pointerup', onConnectingEnd);
+    }
+
+    function handleConnectionTarget(targetEl) {
+      if (!targetEl || !connectionSource) return;
+
+      let targetCardId = null;
+      let targetPortDir = 'left';
+
+      if (targetEl.classList.contains('port')) {
+        targetCardId = targetEl.dataset.nodeId;
+        targetPortDir = targetEl.dataset.port;
+      } else {
+        const cardEl = targetEl.closest('.concept-card');
+        if (cardEl) {
+          targetCardId = cardEl.dataset.id;
+          targetPortDir = getBestPortsBetween(connectionSource.nodeId, targetCardId).toPort;
+        }
+      }
+
+      if (targetCardId && targetCardId !== connectionSource.nodeId) {
+        createConnectionBetween(connectionSource.nodeId, targetCardId, connectionSource.portDir, targetPortDir);
+      }
+    }
+
+    function updateCounts() {
+      connCountEl.textContent = connections.length;
+      cardCountEl.textContent = cards.length;
+      emptyHint.style.display = cards.length ? 'none' : 'flex';
+    }
+
+    // 匯出高解析度 PNG 圖片
+    function exportMindMapAsImage() {
+      if (!cards.length) { showToast('目前沒有詞卡可匯出'); return; }
+      showToast('正在繪製高解析度圖片...');
+
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      cards.forEach(c => {
+        const el = document.getElementById(`card-${c.id}`);
+        const w = el ? el.offsetWidth : c.width;
+        const h = el ? el.offsetHeight : c.height;
+        minX = Math.min(minX, c.x); minY = Math.min(minY, c.y);
+        maxX = Math.max(maxX, c.x + w); maxY = Math.max(maxY, c.y + h);
+      });
+
+      const padding = 75;
+      const exportWidth = Math.max(540, (maxX - minX) + padding * 2);
+      const exportHeight = (maxY - minY) + padding * 2 + 20;
+
+      const canvas = document.createElement('canvas');
+      const dpr = 2;
+      canvas.width = exportWidth * dpr;
+      canvas.height = exportHeight * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, exportWidth, exportHeight);
+
+      ctx.fillStyle = '#cbd5e1';
+      for (let x = 10; x < exportWidth; x += 26) {
+        for (let y = 10; y < exportHeight; y += 26) {
+          ctx.beginPath();
+          ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.font = 'bold 18px "Noto Sans TC", sans-serif';
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText('心智圖', padding, 38);
+      ctx.font = '12px "Noto Sans TC", sans-serif';
+      ctx.fillStyle = '#64748b';
+      ctx.fillText(`產出日期：${new Date().toLocaleDateString()}`, padding, 58);
+
+      const offsetX = padding - minX;
+      const offsetY = padding + 15 - minY;
+
+      connections.forEach(conn => {
+        const p1 = getPortCoordinates(conn.fromId, conn.fromPort);
+        const p2 = getPortCoordinates(conn.toId, conn.toPort);
+        const q1 = { x: p1.x + offsetX, y: p1.y + offsetY };
+        const q2 = { x: p2.x + offsetX, y: p2.y + offsetY };
+        const { cp1, cp2 } = getBezierControlPoints(q1, q2, conn.fromPort, conn.toPort);
+        ctx.beginPath();
+        ctx.moveTo(q1.x, q1.y);
+        ctx.bezierCurveTo(cp1.x, cp1.y, cp2.x, cp2.y, q2.x, q2.y);
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      });
+
+      cards.forEach(c => {
+        const el = document.getElementById(`card-${c.id}`);
+        const w = el ? el.offsetWidth : c.width;
+        const h = el ? el.offsetHeight : c.height;
+        const x = c.x + offsetX;
+        const y = c.y + offsetY;
+
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, 12);
+        ctx.fillStyle = c.isCore ? '#fffbeb' : '#fef3c7';
+        ctx.fill();
+        ctx.strokeStyle = c.isCore ? '#ef4444' : '#d97706';
+        ctx.lineWidth = c.isCore ? 2.5 : 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = c.isCore ? '#0f172a' : '#1e293b';
+        ctx.font = `${c.isCore ? 'bold' : '500'} ${c.isCore ? currentFontSize + 1 : currentFontSize}px "Noto Sans TC", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        wrapText(ctx, c.text, x + w / 2, y + h / 2, w - 24, Math.round(currentFontSize * 1.3));
+      });
+
+      try {
+        const link = document.createElement('a');
+        link.download = `心智圖_${Date.now()}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        showToast('心智圖圖片下載成功！');
+      } catch (err) {
+        showToast('匯出圖片時發生錯誤');
+      }
+    }
+
+    function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+      const tokens = text.match(/[\u3000-\u9fff\uff00-\uffef]|[^\s\u3000-\u9fff\uff00-\uffef]+|\s+/g) || [text];
+      let line = '';
+      const lines = [];
+
+      tokens.forEach(tk => {
+        const test = line + tk;
+        if (ctx.measureText(test).width > maxWidth && line.trim() !== '') {
+          lines.push(line.trim());
+          line = tk.trim() === '' ? '' : tk;
+        } else {
+          line = test;
+        }
+      });
+      lines.push(line.trim());
+
+      const startY = y - (lines.length * lineHeight) / 2 + lineHeight / 2;
+      lines.forEach((l, i) => ctx.fillText(l, x, startY + i * lineHeight));
+    }
+
+    function showToast(msg) {
+      toastMsg.textContent = msg;
+      toast.classList.remove('opacity-0');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => toast.classList.add('opacity-0'), 2400);
+    }
+
+    function updateCardFontSize(newSize) {
+      currentFontSize = Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, newSize));
+      document.documentElement.style.setProperty('--card-font-size', `${currentFontSize}px`);
+      renderLines();
+      showToast(`文字大小已調整為 ${currentFontSize}px`);
+    }
+
+    function submitCardInput() {
+      addCard(cardInput.value);
+      cardInput.value = '';
+      cardInput.focus();
+    }
+
+    addCardBtn.addEventListener('click', submitCardInput);
+    cardInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submitCardInput(); }
+    });
+    fontDownBtn.addEventListener('click', () => updateCardFontSize(currentFontSize - 1));
+    fontUpBtn.addEventListener('click', () => updateCardFontSize(currentFontSize + 1));
+    exportBtn.addEventListener('click', exportMindMapAsImage);
+    clearLinesBtn.addEventListener('click', () => {
+      connections = [];
+      renderLines();
+      updateCounts();
+      showToast('已清空所有連線');
+    });
+    clearAllBtn.addEventListener('click', () => {
+      if (!cards.length) return;
+      if (!confirm('確定要刪除所有詞卡與連線嗎？')) return;
+      cards = []; connections = []; selectedNodeId = null;
+      renderCards();
+      updateCounts();
+    });
+
+    // 拖曳空白處平移畫布
+    function onPanMove(e) {
+      if (!panning) return;
+      const dx = e.clientX - panning.sx, dy = e.clientY - panning.sy;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) panning.moved = true;
+      panX = panning.px + dx;
+      panY = panning.py + dy;
+      applyPan();
+    }
+    function onPanEnd() {
+      if (panning && !panning.moved) clearSelection();
+      panning = null;
+      viewport.classList.remove('is-panning');
+      window.removeEventListener('pointermove', onPanMove);
+      window.removeEventListener('pointerup', onPanEnd);
+      window.removeEventListener('pointercancel', onPanEnd);
+    }
+    viewport.addEventListener('pointerdown', (e) => {
+      if (e.target !== viewport) return;
+      panning = { sx: e.clientX, sy: e.clientY, px: panX, py: panY, moved: false };
+      viewport.classList.add('is-panning');
+      window.addEventListener('pointermove', onPanMove);
+      window.addEventListener('pointerup', onPanEnd);
+      window.addEventListener('pointercancel', onPanEnd);
+    });
+    viewport.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      panX -= e.deltaX; panY -= e.deltaY;
+      applyPan();
+    }, { passive: false });
+    document.getElementById('recenterBtn').addEventListener('click', recenter);
+    window.addEventListener('resize', renderLines);
+    window.addEventListener('load', () => { applyPan(); updateCounts(); cardInput.focus(); });
+  </script>
+</body>
+</html>
