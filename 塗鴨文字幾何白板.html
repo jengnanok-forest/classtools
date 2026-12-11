@@ -1,0 +1,2390 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>空間幾何互動白板 | 2D & 3D 繪圖工作室</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts (Noto Sans TC & Inter) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- 引入 Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        /* 自訂滑桿樣式 */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 14px;
+            width: 14px;
+            border-radius: 50%;
+            background: #2563eb;
+            cursor: pointer;
+            margin-top: -5px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #cbd5e1;
+            border-radius: 2px;
+        }
+        aside, aside * { overflow-wrap: anywhere; }
+        aside button { line-height: 1.25; }
+        #text-editor { user-select: text; -webkit-user-select: text; }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(226, 232, 240, 0.8);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04);
+        }
+        .tool-btn.active {
+            background-color: #eff6ff;
+            color: #2563eb;
+            border-color: #bfdbfe;
+        }
+        /* 隱藏捲軸 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen w-screen relative">
+
+    <!-- 主畫布 -->
+    <canvas id="whiteboard" class="block w-full h-full cursor-crosshair"></canvas>
+
+    <!-- 頂部浮動工具列：主要繪圖與選取工具 -->
+    <header class="fixed top-4 left-1/2 -translate-x-1/2 z-30 max-w-[96vw]">
+        <div class="glass-panel rounded-2xl px-2 py-1.5 flex items-center gap-1 overflow-x-auto no-scrollbar">
+            <!-- 選取與平移 -->
+            <button id="tool-select" class="tool-btn active px-2.5 py-2 rounded-xl shrink-0 whitespace-nowrap border border-transparent hover:bg-slate-100 transition flex flex-col items-center gap-0.5 min-w-[44px]" title="選取與移動 (V)">
+                <i data-lucide="mouse-pointer-2" class="w-5 h-5"></i>
+                <span class="text-[10px] font-medium">選取</span>
+            </button>
+            <button id="tool-pan" class="tool-btn px-2.5 py-2 rounded-xl shrink-0 whitespace-nowrap border border-transparent hover:bg-slate-100 transition flex flex-col items-center gap-0.5 min-w-[44px]" title="抓手平移 (按住空白鍵)">
+                <i data-lucide="hand" class="w-5 h-5"></i>
+                <span class="text-[10px] font-medium">平移</span>
+            </button>
+
+            <div class="w-px h-6 bg-slate-200 mx-1 shrink-0"></div>
+
+            <!-- 自由繪圖工具 -->
+            <button id="tool-pen" class="tool-btn px-2.5 py-2 rounded-xl shrink-0 whitespace-nowrap border border-transparent hover:bg-slate-100 transition flex flex-col items-center gap-0.5 min-w-[44px]" title="自由畫筆 (P)">
+                <i data-lucide="pen-tool" class="w-5 h-5"></i>
+                <span class="text-[10px] font-medium">畫筆</span>
+            </button>
+            <button id="tool-highlighter" class="tool-btn px-2.5 py-2 rounded-xl shrink-0 whitespace-nowrap border border-transparent hover:bg-slate-100 transition flex flex-col items-center gap-0.5 min-w-[44px]" title="螢光筆 (H)">
+                <i data-lucide="highlighter" class="w-5 h-5"></i>
+                <span class="text-[10px] font-medium">螢光筆</span>
+            </button>
+            <button id="tool-eraser" class="tool-btn px-2.5 py-2 rounded-xl shrink-0 whitespace-nowrap border border-transparent hover:bg-slate-100 transition flex flex-col items-center gap-0.5 min-w-[44px]" title="物件橡皮擦 (E)">
+                <i data-lucide="eraser" class="w-5 h-5"></i>
+                <span class="text-[10px] font-medium">橡皮擦</span>
+            </button>
+
+            <button id="tool-text" class="tool-btn px-2.5 py-2 rounded-xl shrink-0 whitespace-nowrap border border-transparent hover:bg-slate-100 transition flex flex-col items-center gap-0.5 min-w-[44px]" title="輸入文字 (T)：點擊畫布輸入，雙擊文字可再編輯">
+                <i data-lucide="type" class="w-5 h-5"></i>
+                <span class="text-[10px] font-medium">文字</span>
+            </button>
+
+            <div class="w-px h-6 bg-slate-200 mx-1 shrink-0"></div>
+
+            <!-- 線條與 2D 圖形選單觸發器 -->
+            <div class="relative">
+                <button id="btn-2d-menu" class="tool-btn px-2.5 py-2 rounded-xl shrink-0 whitespace-nowrap border border-transparent hover:bg-slate-100 transition flex flex-col items-center gap-0.5 min-w-[54px]" title="基本線條與 2D 幾何圖形">
+                    <div class="flex items-center gap-0.5">
+                        <i data-lucide="shapes" class="w-5 h-5"></i>
+                        <i data-lucide="chevron-down" class="w-3 h-3 opacity-60"></i>
+                    </div>
+                    <span class="text-[10px] font-medium">2D 圖形</span>
+                </button>
+            </div>
+
+            <!-- 3D 幾何圖形選單觸發器 -->
+            <div class="relative">
+                <button id="btn-3d-menu" class="tool-btn px-2.5 py-2 rounded-xl shrink-0 whitespace-nowrap border border-transparent hover:bg-slate-100 transition flex flex-col items-center gap-0.5 min-w-[54px] text-indigo-600" title="3D 立體幾何圖形">
+                    <div class="flex items-center gap-0.5">
+                        <i data-lucide="box" class="w-5 h-5"></i>
+                        <i data-lucide="chevron-down" class="w-3 h-3 opacity-60"></i>
+                    </div>
+                    <span class="text-[10px] font-bold">3D 幾何</span>
+                </button>
+            </div>
+
+            <div class="w-px h-6 bg-slate-200 mx-1 shrink-0"></div>
+
+            <!-- 復原 / 重做 / 清除 / 匯出 -->
+            <button id="btn-undo" class="px-2.5 py-2 rounded-xl shrink-0 whitespace-nowrap hover:bg-slate-100 disabled:opacity-30 transition flex flex-col items-center gap-0.5 min-w-[44px]" title="復原 (Ctrl+Z)">
+                <i data-lucide="undo-2" class="w-5 h-5"></i>
+                <span class="text-[10px] font-medium">復原</span>
+            </button>
+            <button id="btn-redo" class="px-2.5 py-2 rounded-xl shrink-0 whitespace-nowrap hover:bg-slate-100 disabled:opacity-30 transition flex flex-col items-center gap-0.5 min-w-[44px]" title="重做 (Ctrl+Y)">
+                <i data-lucide="redo-2" class="w-5 h-5"></i>
+                <span class="text-[10px] font-medium">重做</span>
+            </button>
+            <button id="btn-clear" class="px-2.5 py-2 rounded-xl shrink-0 whitespace-nowrap hover:bg-red-50 text-red-600 transition flex flex-col items-center gap-0.5 min-w-[44px]" title="清空畫布">
+                <i data-lucide="trash-2" class="w-5 h-5"></i>
+                <span class="text-[10px] font-medium">清空</span>
+            </button>
+            <button id="btn-export" class="px-2.5 py-2 rounded-xl shrink-0 whitespace-nowrap hover:bg-emerald-50 text-emerald-700 transition flex flex-col items-center gap-0.5 min-w-[44px]" title="匯出圖檔 (PNG / JPG)">
+                <i data-lucide="download" class="w-5 h-5"></i>
+                <span class="text-[10px] font-medium">匯出</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 匯出圖檔選單 -->
+    <div id="menu-export" class="hidden fixed top-[88px] z-40 glass-panel rounded-2xl p-2 w-52">
+        <div class="text-[10px] font-bold text-slate-400 tracking-wider mb-1 px-2">匯出圖檔</div>
+        <button data-fmt="png" class="export-opt w-full text-left px-2 py-2 rounded-lg hover:bg-slate-100 text-xs font-medium text-slate-700">PNG 圖片（白底）</button>
+        <button data-fmt="png-transparent" class="export-opt w-full text-left px-2 py-2 rounded-lg hover:bg-slate-100 text-xs font-medium text-slate-700">PNG 圖片（透明背景）</button>
+        <button data-fmt="jpg" class="export-opt w-full text-left px-2 py-2 rounded-lg hover:bg-slate-100 text-xs font-medium text-slate-700">JPG 圖片（白底）</button>
+        <label class="flex items-center gap-2 px-2 pt-2 mt-1 border-t border-slate-200/80 text-[11px] text-slate-600 cursor-pointer">
+            <input type="checkbox" id="export-crop" checked class="rounded"> 裁切至內容範圍
+        </label>
+    </div>
+
+    <!-- 2D 圖形彈出選單 -->
+    <div id="menu-2d" class="hidden fixed top-[88px] left-1/2 -translate-x-1/2 z-40 glass-panel rounded-2xl p-3 w-72">
+        <div class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 px-1">線條與箭頭</div>
+        <div class="grid grid-cols-4 gap-1.5 mb-3">
+            <button data-shape="line" class="shape-option p-2 rounded-xl hover:bg-blue-50 hover:text-blue-600 flex flex-col items-center gap-1 border border-slate-100">
+                <i data-lucide="minus" class="w-5 h-5 -rotate-45"></i>
+                <span class="text-[11px]">直線</span>
+            </button>
+            <button data-shape="dashed" class="shape-option p-2 rounded-xl hover:bg-blue-50 hover:text-blue-600 flex flex-col items-center gap-1 border border-slate-100">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 4"><line x1="4" y1="20" x2="20" y2="4"/></svg>
+                <span class="text-[11px]">虛線</span>
+            </button>
+            <button data-shape="arrow" class="shape-option p-2 rounded-xl hover:bg-blue-50 hover:text-blue-600 flex flex-col items-center gap-1 border border-slate-100">
+                <i data-lucide="arrow-up-right" class="w-5 h-5"></i>
+                <span class="text-[11px]">單箭頭</span>
+            </button>
+            <button data-shape="double-arrow" class="shape-option p-2 rounded-xl hover:bg-blue-50 hover:text-blue-600 flex flex-col items-center gap-1 border border-slate-100">
+                <i data-lucide="move-diagonal-2" class="w-5 h-5"></i>
+                <span class="text-[11px]">雙箭頭</span>
+            </button>
+        </div>
+        <div class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 px-1">2D 平面幾何</div>
+        <div class="grid grid-cols-4 gap-1.5">
+            <button data-shape="rect" class="shape-option p-2 rounded-xl hover:bg-blue-50 hover:text-blue-600 flex flex-col items-center gap-1 border border-slate-100">
+                <i data-lucide="square" class="w-5 h-5"></i>
+                <span class="text-[11px]">矩形</span>
+            </button>
+            <button data-shape="circle" class="shape-option p-2 rounded-xl hover:bg-blue-50 hover:text-blue-600 flex flex-col items-center gap-1 border border-slate-100">
+                <i data-lucide="circle" class="w-5 h-5"></i>
+                <span class="text-[11px]">圓形</span>
+            </button>
+            <button data-shape="triangle" class="shape-option p-2 rounded-xl hover:bg-blue-50 hover:text-blue-600 flex flex-col items-center gap-1 border border-slate-100">
+                <i data-lucide="triangle" class="w-5 h-5"></i>
+                <span class="text-[11px]">三角形</span>
+            </button>
+            <button data-shape="diamond" class="shape-option p-2 rounded-xl hover:bg-blue-50 hover:text-blue-600 flex flex-col items-center gap-1 border border-slate-100">
+                <i data-lucide="diamond" class="w-5 h-5"></i>
+                <span class="text-[11px]">菱形</span>
+            </button>
+            <button data-shape="pentagon" class="shape-option p-2 rounded-xl hover:bg-blue-50 hover:text-blue-600 flex flex-col items-center gap-1 border border-slate-100">
+                <i data-lucide="pentagon" class="w-5 h-5"></i>
+                <span class="text-[11px]">五邊形</span>
+            </button>
+            <button data-shape="hexagon" class="shape-option p-2 rounded-xl hover:bg-blue-50 hover:text-blue-600 flex flex-col items-center gap-1 border border-slate-100">
+                <i data-lucide="hexagon" class="w-5 h-5"></i>
+                <span class="text-[11px]">六邊形</span>
+            </button>
+            <button data-shape="parallelogram" class="shape-option p-2 rounded-xl hover:bg-blue-50 hover:text-blue-600 flex flex-col items-center gap-1 border border-slate-100">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 5h14l-4 14H3z"/></svg>
+                <span class="text-[11px]">平行四邊形</span>
+            </button>
+            <button data-shape="trapezoid" class="shape-option p-2 rounded-xl hover:bg-blue-50 hover:text-blue-600 flex flex-col items-center gap-1 border border-slate-100">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M8 5h8l5 14H3z"/></svg>
+                <span class="text-[11px]">梯形</span>
+            </button>
+            <button data-shape="star" class="shape-option p-2 rounded-xl hover:bg-blue-50 hover:text-blue-600 flex flex-col items-center gap-1 border border-slate-100">
+                <i data-lucide="star" class="w-5 h-5"></i>
+                <span class="text-[11px]">星形</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 3D 圖形彈出選單 -->
+    <div id="menu-3d" class="hidden fixed top-[88px] left-1/2 -translate-x-1/2 z-40 glass-panel rounded-2xl p-3 w-80">
+        <div class="flex items-center justify-between mb-2 px-1">
+            <span class="text-xs font-bold text-indigo-600 uppercase tracking-wider">3D 立體幾何元件 (點擊放入或拖曳繪製)</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+            <button data-shape="cube" class="shape-option p-2.5 rounded-xl hover:bg-indigo-50 hover:text-indigo-600 flex flex-col items-center gap-1 border border-slate-100">
+                <i data-lucide="box" class="w-6 h-6"></i>
+                <span class="text-xs font-medium">立方體</span>
+            </button>
+            <button data-shape="cuboid" class="shape-option p-2.5 rounded-xl hover:bg-indigo-50 hover:text-indigo-600 flex flex-col items-center gap-1 border border-slate-100">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="3 8 15 4 21 7 9 11 3 8"/><polyline points="3 8 3 17 9 20 21 16 21 7"/><line x1="9" y1="11" x2="9" y2="20"/></svg>
+                <span class="text-xs font-medium">長方體</span>
+            </button>
+            <button data-shape="cylinder" class="shape-option p-2.5 rounded-xl hover:bg-indigo-50 hover:text-indigo-600 flex flex-col items-center gap-1 border border-slate-100">
+                <i data-lucide="cylinder" class="w-6 h-6"></i>
+                <span class="text-xs font-medium">圓柱體</span>
+            </button>
+            <button data-shape="cone" class="shape-option p-2.5 rounded-xl hover:bg-indigo-50 hover:text-indigo-600 flex flex-col items-center gap-1 border border-slate-100">
+                <i data-lucide="cone" class="w-6 h-6"></i>
+                <span class="text-xs font-medium">圓錐體</span>
+            </button>
+            <button data-shape="sphere" class="shape-option p-2.5 rounded-xl hover:bg-indigo-50 hover:text-indigo-600 flex flex-col items-center gap-1 border border-slate-100">
+                <i data-lucide="globe" class="w-6 h-6"></i>
+                <span class="text-xs font-medium">球體網格</span>
+            </button>
+            <button data-shape="pyramid" class="shape-option p-2.5 rounded-xl hover:bg-indigo-50 hover:text-indigo-600 flex flex-col items-center gap-1 border border-slate-100">
+                <i data-lucide="pyramid" class="w-6 h-6"></i>
+                <span class="text-xs font-medium">四角錐</span>
+            </button>
+            <button data-shape="prism" class="shape-option p-2.5 rounded-xl hover:bg-indigo-50 hover:text-indigo-600 flex flex-col items-center gap-1 border border-slate-100 col-span-3">
+                <div class="flex items-center gap-2">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="6 5 18 5 12 13 6 5"/><polyline points="6 5 6 16 12 21 18 16 18 5"/><line x1="12" y1="13" x2="12" y2="21"/></svg>
+                    <span class="text-xs font-medium">三角柱體</span>
+                </div>
+            </button>
+        </div>
+    </div>
+
+    <!-- 右上角核心亮點面板：3D 透視 / 等角投影切換與空間控制 -->
+    <aside class="fixed top-20 md:top-4 right-4 z-30 w-24 max-h-[calc(100vh-6rem)] overflow-y-auto no-scrollbar">
+        <div class="glass-panel rounded-2xl p-2">
+            <div class="flex flex-col items-start gap-1.5 mb-3">
+                <div class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-indigo-600 animate-pulse"></span>
+                    <h2 class="text-xs font-bold text-slate-700 tracking-wide">3D 投影引擎</h2>
+                </div>
+                <span id="projection-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">透視投影</span>
+            </div>
+
+            <!-- 透視 vs 無透視 切換開關 -->
+            <div class="grid grid-cols-1 gap-1 bg-slate-100 p-1 rounded-xl mb-4">
+                <button id="btn-mode-perspective" class="py-1.5 px-1 rounded-lg text-[11px] font-bold transition bg-white text-indigo-600 shadow-sm">
+                    透視 (近大遠小)
+                </button>
+                <button id="btn-mode-ortho" class="py-1.5 px-1 rounded-lg text-[11px] font-medium text-slate-600 hover:text-slate-900 transition">
+                    無透視 (等角平行)
+                </button>
+            </div>
+
+            <!-- 透視強度 / FOV 控制 (僅在透視模式下啟用) -->
+            <div id="fov-control-group" class="mb-4 transition-opacity">
+                <div class="flex flex-wrap justify-between gap-x-1 text-[11px] text-slate-600 mb-1">
+                    <span>透視深度 FOV</span>
+                    <span id="fov-value" class="font-mono font-semibold text-indigo-600">55°</span>
+                </div>
+                <input type="range" id="slider-fov" min="15" max="105" value="55" class="w-full">
+            </div>
+
+            <!-- 3D 渲染模式與參考線 -->
+            <div class="flex flex-col gap-2 pt-3 border-t border-slate-200/80 text-xs">
+                <span class="text-slate-600">3D 著色模式</span>
+                <div class="grid grid-cols-1 gap-1">
+                    <button id="btn-render-solid" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">實心立體</button>
+                    <button id="btn-render-shaded" class="px-2 py-1 rounded-lg text-[11px] font-medium text-slate-600 hover:bg-slate-100 border border-transparent">半透明面</button>
+                    <button id="btn-render-wire" class="px-2 py-1 rounded-lg text-[11px] font-medium text-slate-600 hover:bg-slate-100 border border-transparent">純線框</button>
+                </div>
+            </div>
+
+            <!-- 選中 3D 物件時的專屬旋轉控制面板 -->
+            <div id="selected-3d-panel" class="hidden mt-4 pt-3 border-t border-slate-200/80 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-x-1">
+                    <span class="text-[11px] font-bold text-indigo-700 flex items-center gap-1">
+                        <i data-lucide="rotate-3d" class="w-3.5 h-3.5"></i> 3D 旋轉
+                    </span>
+                    <button id="btn-reset-3d-rot" class="text-[10px] text-slate-500 hover:text-indigo-600 underline">重置角度</button>
+                </div>
+                <div>
+                    <div class="flex flex-wrap justify-between gap-x-1 text-[10px] text-slate-500"><span>X 軸俯仰</span><span id="rot-x-val">0°</span></div>
+                    <input type="range" id="slider-rot-x" min="-180" max="180" value="0" class="w-full">
+                </div>
+                <div>
+                    <div class="flex flex-wrap justify-between gap-x-1 text-[10px] text-slate-500"><span>Y 軸水平</span><span id="rot-y-val">0°</span></div>
+                    <input type="range" id="slider-rot-y" min="-180" max="180" value="0" class="w-full">
+                </div>
+                <div>
+                    <div class="flex flex-wrap justify-between gap-x-1 text-[10px] text-slate-500"><span>Z 軸翻滾</span><span id="rot-z-val">0°</span></div>
+                    <input type="range" id="slider-rot-z" min="-180" max="180" value="0" class="w-full">
+                </div>
+                <p class="text-[10px] text-slate-400">可拖曳物件上的綠點旋轉</p>
+            </div>
+
+            <!-- 選中 2D 物件時的平面旋轉控制 -->
+            <div id="selected-2d-panel" class="hidden mt-4 pt-3 border-t border-slate-200/80 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-x-1">
+                    <span class="text-[11px] font-bold text-indigo-700 flex items-center gap-1">
+                        <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i> 2D 旋轉
+                    </span>
+                    <button id="btn-reset-2d-rot" class="text-[10px] text-slate-500 hover:text-indigo-600 underline">歸零</button>
+                </div>
+                <div>
+                    <div class="flex flex-wrap justify-between gap-x-1 text-[10px] text-slate-500"><span>旋轉角度</span><span id="rot-2d-val">0°</span></div>
+                    <input type="range" id="slider-rot-2d" min="-180" max="180" value="0" class="w-full">
+                </div>
+                <div id="edge-mode-group" class="hidden space-y-1 pt-2 border-t border-slate-200/80">
+                    <div class="text-[11px] font-bold text-indigo-700">邊長拉動</div>
+                    <button id="btn-edge-single" class="w-full px-2 py-1 rounded-lg text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">不等距（單邊）</button>
+                    <button id="btn-edge-equal" class="w-full px-2 py-1 rounded-lg text-[11px] font-medium text-slate-600 hover:bg-slate-100 border border-transparent">等距（全部邊）</button>
+                    <p class="text-[10px] text-slate-400">拖曳橘色圓點拉動邊長；拖曳時按住 Shift 可暫時切換模式</p>
+                </div>
+                <p class="text-[10px] text-slate-400">可拖曳綠點旋轉，按住 Shift 以 15° 為單位</p>
+            </div>
+        </div>
+    </aside>
+
+    <!-- 左側浮動屬性面板：顏色、筆刷粗細、填充與透明度 -->
+    <aside class="fixed left-4 top-20 md:top-1/2 md:-translate-y-1/2 z-30 w-[5.5rem] max-h-[calc(100vh-10rem)] overflow-y-auto no-scrollbar">
+        <div class="glass-panel rounded-2xl p-2 space-y-4">
+            <!-- 線條顏色 -->
+            <div>
+                <div class="flex flex-wrap items-center justify-between gap-1 mb-1.5">
+                    <span class="text-xs font-bold text-slate-600">邊框顏色</span>
+                    <input type="color" id="stroke-color-picker" value="#1e293b" class="w-6 h-6 rounded cursor-pointer border-0 bg-transparent">
+                </div>
+                <div class="grid grid-cols-2 gap-2 justify-items-center" id="stroke-swatches">
+                    <button data-color="#1e293b" class="w-6 h-6 rounded-full bg-slate-800 ring-2 ring-offset-1 ring-blue-500"></button>
+                    <button data-color="#ef4444" class="w-6 h-6 rounded-full bg-red-500 hover:scale-110 transition"></button>
+                    <button data-color="#f59e0b" class="w-6 h-6 rounded-full bg-amber-500 hover:scale-110 transition"></button>
+                    <button data-color="#10b981" class="w-6 h-6 rounded-full bg-emerald-500 hover:scale-110 transition"></button>
+                    <button data-color="#2563eb" class="w-6 h-6 rounded-full bg-blue-600 hover:scale-110 transition"></button>
+                    <button data-color="#7c3aed" class="w-6 h-6 rounded-full bg-violet-600 hover:scale-110 transition"></button>
+                </div>
+            </div>
+
+            <!-- 填充顏色 -->
+            <div>
+                <div class="flex items-center justify-between mb-1.5 flex-wrap gap-1">
+                    <span class="text-xs font-bold text-slate-600">填充色</span>
+                    <div class="flex items-center gap-1">
+                        <button id="btn-no-fill" class="text-[10px] px-1.5 py-0.5 rounded border border-slate-300 hover:bg-slate-100">無填充</button>
+                        <input type="color" id="fill-color-picker" value="#3b82f6" class="w-6 h-6 rounded cursor-pointer border-0 bg-transparent">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2 justify-items-center" id="fill-swatches">
+                    <button data-fill="transparent" class="w-6 h-6 rounded-full border border-slate-300 bg-white relative overflow-hidden" title="透明無填充">
+                        <span class="absolute inset-0 border-t border-red-500 rotate-45 translate-y-2.5"></span>
+                    </button>
+                    <button data-fill="#fecaca" class="w-6 h-6 rounded-full bg-red-200 hover:scale-110 transition"></button>
+                    <button data-fill="#fde68a" class="w-6 h-6 rounded-full bg-amber-200 hover:scale-110 transition"></button>
+                    <button data-fill="#a7f3d0" class="w-6 h-6 rounded-full bg-emerald-200 hover:scale-110 transition"></button>
+                    <button data-fill="#bfdbfe" class="w-6 h-6 rounded-full bg-blue-200 ring-2 ring-offset-1 ring-blue-500 transition"></button>
+                    <button data-fill="#ddd6fe" class="w-6 h-6 rounded-full bg-violet-200 hover:scale-110 transition"></button>
+                </div>
+            </div>
+
+            <!-- 筆刷粗細 -->
+            <div>
+                <div class="flex flex-wrap justify-between gap-x-1 text-xs text-slate-600 mb-1">
+                    <span class="font-bold">線條粗細</span>
+                    <span id="stroke-width-val" class="font-mono">3 px</span>
+                </div>
+                <input type="range" id="slider-width" min="1" max="24" value="3" class="w-full">
+            </div>
+
+            <!-- 不透明度 -->
+            <div>
+                <div class="flex flex-wrap justify-between gap-x-1 text-xs text-slate-600 mb-1">
+                    <span class="font-bold">不透明度</span>
+                    <span id="opacity-val" class="font-mono">100%</span>
+                </div>
+                <input type="range" id="slider-opacity" min="10" max="100" value="100" class="w-full">
+            </div>
+
+            <!-- 物件快捷操作 (刪除 / 複製) -->
+            <div id="selection-actions" class="hidden pt-2 border-t border-slate-200 flex flex-col gap-1.5">
+                <button id="btn-duplicate-obj" class="flex-1 py-1.5 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium flex items-center justify-center gap-1">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i> 複製
+                </button>
+                <button id="btn-delete-obj" class="flex-1 py-1.5 px-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-medium flex items-center justify-center gap-1">
+                    <i data-lucide="trash" class="w-3.5 h-3.5"></i> 刪除
+                </button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- 左下角：畫布背景格線樣式切換 -->
+    <footer class="fixed bottom-4 left-4 z-30">
+        <div class="glass-panel rounded-xl p-1 flex items-center gap-1">
+            <button data-bg="blank" class="bg-style-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition">純白</button>
+            <button data-bg="grid" class="bg-style-btn active px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-600 transition">方格</button>
+            <button data-bg="dots" class="bg-style-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition">點陣</button>
+            <button data-bg="perspective" class="bg-style-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition flex items-center gap-1">
+                <i data-lucide="compass" class="w-3.5 h-3.5"></i> 透視輔助線
+            </button>
+        </div>
+    </footer>
+
+    <!-- 右下角：縮放控制列 -->
+    <div class="fixed bottom-4 right-4 z-30">
+        <div class="glass-panel rounded-xl p-1 flex items-center gap-1">
+            <button id="btn-zoom-out" class="p-2 rounded-lg hover:bg-slate-100 transition" title="縮小 (-)">
+                <i data-lucide="minus" class="w-4 h-4"></i>
+            </button>
+            <button id="btn-zoom-reset" class="px-2.5 py-1 rounded-lg hover:bg-slate-100 text-xs font-mono font-bold min-w-[56px] text-center" title="重置縮放與視角 (100%)">
+                100%
+            </button>
+            <button id="btn-zoom-in" class="p-2 rounded-lg hover:bg-slate-100 transition" title="放大 (+)">
+                <i data-lucide="plus" class="w-4 h-4"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- 自訂確認 / 提示對話框 (取代 alert/confirm) -->
+    <div id="custom-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-5 border border-slate-100">
+            <h3 id="modal-title" class="text-base font-bold text-slate-800 mb-2">確認操作</h3>
+            <p id="modal-message" class="text-sm text-slate-600 mb-5">確定要清空整個畫布嗎？此操作可以透過復原鍵還原。</p>
+            <div class="flex justify-end gap-2">
+                <button id="modal-cancel" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100">取消</button>
+                <button id="modal-confirm" class="px-4 py-2 rounded-xl text-sm font-bold bg-red-600 text-white hover:bg-red-700">確定清空</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 浮動 Toast 訊息 -->
+    <div id="toast" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 bg-slate-800 text-white text-xs font-medium px-4 py-2 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-300">
+        提示訊息
+    </div>
+
+    <script>
+        // 初始化 Lucide 圖示
+        lucide.createIcons();
+
+        // ==========================================
+        // 1. 應用程式狀態與核心變數管理
+        // ==========================================
+        const canvas = document.getElementById('whiteboard');
+        let ctx = canvas.getContext('2d');
+
+        const state = {
+            tool: 'select', // select, pan, pen, highlighter, text, eraser, shape
+            activeShape: 'rect',
+            strokeColor: '#1e293b',
+            fillColor: '#bfdbfe',
+            strokeWidth: 3,
+            opacity: 1,
+            colorTouched: false,
+            edgeMode: 'single', // 'single' 不等距 | 'equal' 等距
+            edgeStart: null,
+            bgStyle: 'grid', // blank, grid, dots, perspective
+
+            // 視口變換 (Zoom & Pan)
+            camera: {
+                x: 0,
+                y: 0,
+                zoom: 1
+            },
+
+            // 3D 全域投影設定
+            projection: {
+                isPerspective: true, // true = 透視投影, false = 等角/正交平行投影
+                fov: 55,             // 透視張角 (15 ~ 105)
+                renderMode: 'solid' // 'solid' (實心立體) | 'shaded' (半透明面) | 'wire' (純線框)
+            },
+
+            // 物件清單與歷史紀錄
+            elements: [],
+            history: [[]],
+            historyIndex: 0,
+            selectedId: null,
+
+            // 互動操作狀態
+            isDrawing: false,
+            isPanning: false,
+            spacePressed: false,
+            dragMode: null, // 'move', 'resize', 'rotate3d'
+            resizeHandle: null,
+            startPoint: { x: 0, y: 0 },
+            lastPointer: { x: 0, y: 0 },
+            currentElement: null
+        };
+
+        const SHAPE_3D_TYPES = ['cube', 'cuboid', 'cylinder', 'cone', 'sphere', 'pyramid', 'prism'];
+
+        // ==========================================
+        // 2. 座標轉換與畫布尺寸自適應
+        // ==========================================
+        function resizeCanvas() {
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = window.innerWidth * dpr;
+            canvas.height = window.innerHeight * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            render();
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        // 螢幕座標 -> 世界畫布座標
+        function screenToWorld(sx, sy) {
+            return {
+                x: (sx - state.camera.x) / state.camera.zoom,
+                y: (sy - state.camera.y) / state.camera.zoom
+            };
+        }
+
+        // 世界畫布座標 -> 螢幕座標
+        function worldToScreen(wx, wy) {
+            return {
+                x: wx * state.camera.zoom + state.camera.x,
+                y: wy * state.camera.zoom + state.camera.y
+            };
+        }
+
+        // ==========================================
+        // 3. 3D 幾何數學與透視/正交投影引擎
+        // ==========================================
+        /**
+         * 將 3D 局部座標點 (x, y, z) 經過歐拉角旋轉後，依據目前的「透視」或「等角/正交」模式投影至 2D
+         */
+        function project3DPoint(p, rot, cx, cy, scale, obl = 0) {
+            const radX = (rot.x * Math.PI) / 180;
+            const radY = (rot.y * Math.PI) / 180;
+            const radZ = (rot.z * Math.PI) / 180;
+
+            let { x, y, z } = p;
+
+            // 繞 X 軸旋轉
+            let y1 = y * Math.cos(radX) - z * Math.sin(radX);
+            let z1 = y * Math.sin(radX) + z * Math.cos(radX);
+            y = y1; z = z1;
+
+            // 繞 Y 軸旋轉
+            let x2 = x * Math.cos(radY) + z * Math.sin(radY);
+            let z2 = -x * Math.sin(radY) + z * Math.cos(radY);
+            x = x2; z = z2;
+
+            // 繞 Z 軸旋轉
+            let x3 = x * Math.cos(radZ) - y * Math.sin(radZ);
+            let y3 = x * Math.sin(radZ) + y * Math.cos(radZ);
+            x = x3; y = y3;
+
+            const rx = x, ry = y, rz = z; // 旋轉後（尚未投影）的座標，供光照與可見面判斷使用
+            if (obl) {
+                // 斜投影（Word 立體圖形風格）：正面保持正向，深度往右上偏移
+                x = x - z * obl;
+                y = y + z * obl;
+            }
+
+            let projX, projY, depth = z;
+
+            if (state.projection.isPerspective) {
+                // 透視投影：根據 FOV 計算焦距 d，z 越靠近鏡頭 (正值) 放大越多，越遠 (負值) 縮小越多
+                const fovRad = (state.projection.fov * Math.PI) / 180;
+                const cameraDist = 2.6 / Math.tan(fovRad / 2);
+                const denom = Math.max(0.25, cameraDist - z);
+                const factor = cameraDist / denom;
+                projX = cx + x * scale * factor;
+                projY = cy + y * scale * factor;
+            } else {
+                // 無透視（正交/等角平行投影）：平行線永不相交，沒有近大遠小變形
+                projX = cx + x * scale;
+                projY = cy + y * scale;
+            }
+
+            return { x: projX, y: projY, z: depth, rx, ry, rz };
+        }
+
+        /**
+         * 產生各類 3D 幾何體的標準化頂點 (-0.5 ~ 0.5) 與面片拓撲
+         */
+        const SPHERE_LAT = 12, SPHERE_LON = 24;
+        function get3DMesh(type) {
+            const vertices = [];
+            const faces = []; // 每個面為頂點索引陣列
+
+            if (type === 'cube' || type === 'cuboid') {
+                const sx = type === 'cuboid' ? 0.75 : 0.5;
+                const sy = type === 'cuboid' ? 0.42 : 0.5;
+                const sz = type === 'cuboid' ? 0.45 : 0.5;
+                vertices.push(
+                    { x: -sx, y: -sy, z: -sz }, { x: sx, y: -sy, z: -sz },
+                    { x: sx, y: sy, z: -sz },   { x: -sx, y: sy, z: -sz },
+                    { x: -sx, y: -sy, z: sz },  { x: sx, y: -sy, z: sz },
+                    { x: sx, y: sy, z: sz },    { x: -sx, y: sy, z: sz }
+                );
+                faces.push(
+                    [0, 1, 2, 3], // 後面
+                    [4, 5, 6, 7], // 前面
+                    [0, 1, 5, 4], // 上面
+                    [2, 3, 7, 6], // 下面
+                    [0, 3, 7, 4], // 左面
+                    [1, 2, 6, 5]  // 右面
+                );
+            } else if (type === 'pyramid') {
+                // 四角錐
+                vertices.push(
+                    { x: 0, y: -0.55, z: 0 },      // 0: 頂點
+                    { x: -0.5, y: 0.45, z: -0.5 }, // 1: 底面
+                    { x: 0.5, y: 0.45, z: -0.5 },  // 2
+                    { x: 0.5, y: 0.45, z: 0.5 },   // 3
+                    { x: -0.5, y: 0.45, z: 0.5 }   // 4
+                );
+                faces.push(
+                    [1, 2, 3, 4], // 底面
+                    [0, 1, 2],
+                    [0, 2, 3],
+                    [0, 3, 4],
+                    [0, 4, 1]
+                );
+            } else if (type === 'prism') {
+                // 三角柱
+                const h = 0.55, r = 0.52;
+                for (let i = 0; i < 3; i++) {
+                    const ang = (i * 2 * Math.PI) / 3 - Math.PI / 2;
+                    vertices.push({ x: Math.cos(ang) * r, y: -h, z: Math.sin(ang) * r });
+                }
+                for (let i = 0; i < 3; i++) {
+                    const ang = (i * 2 * Math.PI) / 3 - Math.PI / 2;
+                    vertices.push({ x: Math.cos(ang) * r, y: h, z: Math.sin(ang) * r });
+                }
+                faces.push(
+                    [0, 1, 2],
+                    [3, 4, 5],
+                    [0, 1, 4, 3],
+                    [1, 2, 5, 4],
+                    [2, 0, 3, 5]
+                );
+            } else if (type === 'cylinder') {
+                const segs = 36;
+                const r = 0.48, h = 0.52;
+                for (let i = 0; i < segs; i++) {
+                    const a = (i / segs) * Math.PI * 2;
+                    vertices.push({ x: Math.cos(a) * r, y: -h, z: Math.sin(a) * r });
+                }
+                for (let i = 0; i < segs; i++) {
+                    const a = (i / segs) * Math.PI * 2;
+                    vertices.push({ x: Math.cos(a) * r, y: h, z: Math.sin(a) * r });
+                }
+                const topFace = [], botFace = [];
+                for (let i = 0; i < segs; i++) {
+                    topFace.push(i);
+                    botFace.push(segs + i);
+                    const next = (i + 1) % segs;
+                    faces.push([i, next, segs + next, segs + i]);
+                }
+                faces.push(topFace, botFace);
+            } else if (type === 'cone') {
+                const segs = 36;
+                const r = 0.5, h = 0.55;
+                vertices.push({ x: 0, y: -h, z: 0 }); // 0: 頂點
+                for (let i = 0; i < segs; i++) {
+                    const a = (i / segs) * Math.PI * 2;
+                    vertices.push({ x: Math.cos(a) * r, y: h, z: Math.sin(a) * r });
+                }
+                const baseFace = [];
+                for (let i = 1; i <= segs; i++) {
+                    baseFace.push(i);
+                    const next = i === segs ? 1 : i + 1;
+                    faces.push([0, i, next]);
+                }
+                faces.push(baseFace);
+            } else if (type === 'sphere') {
+                const latBands = SPHERE_LAT;
+                const lonBands = SPHERE_LON;
+                const r = 0.55;
+                for (let lat = 0; lat <= latBands; lat++) {
+                    const theta = (lat * Math.PI) / latBands;
+                    const sinT = Math.sin(theta);
+                    const cosT = Math.cos(theta);
+                    for (let lon = 0; lon <= lonBands; lon++) {
+                        const phi = (lon * 2 * Math.PI) / lonBands;
+                        vertices.push({
+                            x: r * Math.cos(phi) * sinT,
+                            y: r * cosT,
+                            z: r * Math.sin(phi) * sinT
+                        });
+                    }
+                }
+                for (let lat = 0; lat < latBands; lat++) {
+                    for (let lon = 0; lon < lonBands; lon++) {
+                        const first = lat * (lonBands + 1) + lon;
+                        const second = first + lonBands + 1;
+                        faces.push([first, second, second + 1, first + 1]);
+                    }
+                }
+            }
+
+            return { vertices, faces };
+        }
+
+        // ==========================================
+        // 4. 畫布背景與元素繪製函式
+        // ==========================================
+        function drawBackground() {
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, width, height);
+
+            if (state.bgStyle === 'blank') return;
+
+            const zoom = state.camera.zoom;
+            const gridSize = 40 * zoom;
+            const offsetX = state.camera.x % gridSize;
+            const offsetY = state.camera.y % gridSize;
+
+            if (state.bgStyle === 'grid') {
+                ctx.strokeStyle = '#f1f5f9';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                for (let x = offsetX; x < width; x += gridSize) {
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x, height);
+                }
+                for (let y = offsetY; y < height; y += gridSize) {
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(width, y);
+                }
+                ctx.stroke();
+            } else if (state.bgStyle === 'dots') {
+                ctx.fillStyle = '#cbd5e1';
+                const dotRadius = Math.max(1, 1.3 * Math.min(zoom, 1.5));
+                for (let x = offsetX; x < width; x += gridSize) {
+                    for (let y = offsetY; y < height; y += gridSize) {
+                        ctx.beginPath();
+                        ctx.arc(x, y, dotRadius, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            } else if (state.bgStyle === 'perspective') {
+                // 繪製空間透視 / 等角輔助參考網格
+                const center = worldToScreen(0, 0);
+                ctx.save();
+                ctx.strokeStyle = 'rgba(99, 102, 241, 0.16)';
+                ctx.lineWidth = 1;
+
+                if (state.projection.isPerspective) {
+                    // 一點透視滅點射線與地平線
+                    ctx.beginPath();
+                    ctx.moveTo(0, center.y);
+                    ctx.lineTo(width, center.y);
+                    ctx.stroke();
+
+                    const rays = 16;
+                    const maxR = Math.hypot(width, height) * 1.5;
+                    ctx.beginPath();
+                    for (let i = 0; i < rays; i++) {
+                        const angle = (i / rays) * Math.PI * 2;
+                        ctx.moveTo(center.x, center.y);
+                        ctx.lineTo(center.x + Math.cos(angle) * maxR, center.y + Math.sin(angle) * maxR);
+                    }
+                    ctx.stroke();
+
+                    // 滅點標記
+                    ctx.fillStyle = 'rgba(99, 102, 241, 0.45)';
+                    ctx.beginPath();
+                    ctx.arc(center.x, center.y, 4, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    // 等角 30 度平行網格線
+                    const step = 60 * zoom;
+                    const diag = Math.hypot(width, height);
+                    const angles = [Math.PI / 6, -Math.PI / 6, Math.PI / 2];
+                    angles.forEach(ang => {
+                        const cos = Math.cos(ang), sin = Math.sin(ang);
+                        const nx = -sin, ny = cos;
+                        for (let d = -diag; d < diag; d += step) {
+                            const px = center.x + nx * d;
+                            const py = center.y + ny * d;
+                            ctx.beginPath();
+                            ctx.moveTo(px - cos * diag, py - sin * diag);
+                            ctx.lineTo(px + cos * diag, py + sin * diag);
+                            ctx.stroke();
+                        }
+                    });
+                }
+                ctx.restore();
+            }
+        }
+
+        function drawArrowHead(ctx, fromX, fromY, toX, toY, size) {
+            const angle = Math.atan2(toY - fromY, toX - fromX);
+            ctx.beginPath();
+            ctx.moveTo(toX, toY);
+            ctx.lineTo(toX - size * Math.cos(angle - Math.PI / 6), toY - size * Math.sin(angle - Math.PI / 6));
+            ctx.moveTo(toX, toY);
+            ctx.lineTo(toX - size * Math.cos(angle + Math.PI / 6), toY - size * Math.sin(angle + Math.PI / 6));
+            ctx.stroke();
+        }
+
+        const TEXT_FONT_FAMILY = '"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif';
+        function textFont(el) { return `${el.fontSize}px ${TEXT_FONT_FAMILY}`; }
+        function measureTextEl(el) {
+            ctx.save();
+            ctx.font = textFont(el);
+            const lines = el.text.split('\n');
+            let w = 0;
+            lines.forEach(l => { w = Math.max(w, ctx.measureText(l).width); });
+            ctx.restore();
+            return { w: Math.max(8, w), h: lines.length * el.fontSize * 1.3 };
+        }
+
+        // ---------- 可拉動邊長的多邊形 ----------
+        const POLY_TYPES = ['rect', 'triangle', 'diamond', 'pentagon', 'hexagon', 'parallelogram', 'trapezoid'];
+        function defaultNV(type) {
+            switch (type) {
+                case 'rect': return [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+                case 'triangle': return [{ x: 0.5, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+                case 'diamond': return [{ x: 0.5, y: 0 }, { x: 1, y: 0.5 }, { x: 0.5, y: 1 }, { x: 0, y: 0.5 }];
+                case 'parallelogram': return [{ x: 0.25, y: 0 }, { x: 1, y: 0 }, { x: 0.75, y: 1 }, { x: 0, y: 1 }];
+                case 'trapezoid': return [{ x: 0.25, y: 0 }, { x: 0.75, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+                default: { // pentagon / hexagon
+                    const n = type === 'pentagon' ? 5 : 6, out = [];
+                    for (let i = 0; i < n; i++) {
+                        const a = (i * 2 * Math.PI) / n - Math.PI / 2;
+                        out.push({ x: 0.5 + 0.5 * Math.cos(a), y: 0.5 + 0.5 * Math.sin(a) });
+                    }
+                    return out;
+                }
+            }
+        }
+        // 外框內的相對座標 -> 世界座標（未旋轉前）
+        function polyVerts(el) {
+            const nv = el.nv || defaultNV(el.type);
+            const minX = Math.min(el.x1, el.x2), minY = Math.min(el.y1, el.y2);
+            const w = Math.abs(el.x2 - el.x1), h = Math.abs(el.y2 - el.y1);
+            return nv.map(p => ({ x: minX + p.x * w, y: minY + p.y * h }));
+        }
+        function lineIntersect(p1, d1, p2, d2) {
+            const cr = d1.x * d2.y - d1.y * d2.x;
+            if (Math.abs(cr) < 1e-9) return null;
+            const t = ((p2.x - p1.x) * d2.y - (p2.y - p1.y) * d2.x) / cr;
+            return { x: p1.x + d1.x * t, y: p1.y + d1.y * t };
+        }
+        function edgeNormals(V) {
+            const c = V.reduce((a, p) => ({ x: a.x + p.x / V.length, y: a.y + p.y / V.length }), { x: 0, y: 0 });
+            return V.map((a, i) => {
+                const b = V[(i + 1) % V.length];
+                const ex = b.x - a.x, ey = b.y - a.y, len = Math.hypot(ex, ey) || 1;
+                let n = { x: ey / len, y: -ex / len };
+                if (n.x * ((a.x + b.x) / 2 - c.x) + n.y * ((a.y + b.y) / 2 - c.y) < 0) n = { x: -n.x, y: -n.y };
+                return { n, e: { x: ex / len, y: ey / len } };
+            });
+        }
+        function beginEdgeDrag(el, index, wp) {
+            const b = getElementBounds(el);
+            state.edgeStart = {
+                index, wp,
+                verts: polyVerts(el),
+                center: { x: b.x + b.w / 2, y: b.y + b.h / 2 },
+                rotation: el.rotation || 0
+            };
+        }
+        function applyEdgeDrag(el, wp, shift) {
+            const es = state.edgeStart;
+            if (!es) return;
+            const a = -es.rotation * Math.PI / 180;
+            const toL = (p) => {
+                const dx = p.x - es.center.x, dy = p.y - es.center.y;
+                return { x: es.center.x + dx * Math.cos(a) - dy * Math.sin(a), y: es.center.y + dx * Math.sin(a) + dy * Math.cos(a) };
+            };
+            const p0 = toL(es.wp), p1 = toL(wp);
+            const V = es.verts, n = V.length;
+            const ne = edgeNormals(V);
+            const d = (p1.x - p0.x) * ne[es.index].n.x + (p1.y - p0.y) * ne[es.index].n.y;
+            const equal = (state.edgeMode === 'equal') !== !!shift;
+            const lines = V.map((v, i) => {
+                const off = equal ? d : (i === es.index ? d : 0);
+                return { p: { x: v.x + ne[i].n.x * off, y: v.y + ne[i].n.y * off }, d: ne[i].e };
+            });
+            const NV = V.map((v, k) => lineIntersect(lines[(k + n - 1) % n].p, lines[(k + n - 1) % n].d, lines[k].p, lines[k].d) || v);
+            // 邊的方向必須維持（避免翻轉或縮成一點）
+            for (let i = 0; i < n; i++) {
+                const nx = NV[(i + 1) % n].x - NV[i].x, ny = NV[(i + 1) % n].y - NV[i].y;
+                if (nx * ne[i].e.x + ny * ne[i].e.y < 3) return;
+            }
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            NV.forEach(p => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); });
+            if (maxX - minX < 4 || maxY - minY < 4) return;
+            // 若已旋轉：補償外框中心位移，讓未被拉動的部分在畫面上維持不動
+            let tx = 0, ty = 0;
+            if (es.rotation) {
+                const r = es.rotation * Math.PI / 180;
+                const vx = es.center.x - (minX + maxX) / 2, vy = es.center.y - (minY + maxY) / 2;
+                tx = vx - (vx * Math.cos(r) - vy * Math.sin(r));
+                ty = vy - (vx * Math.sin(r) + vy * Math.cos(r));
+            }
+            const w = maxX - minX, h = maxY - minY;
+            el.nv = NV.map(p => ({ x: (p.x - minX) / w, y: (p.y - minY) / h }));
+            el.x1 = minX + tx; el.y1 = minY + ty; el.x2 = maxX + tx; el.y2 = maxY + ty;
+        }
+        function edgeHandleAt(el, wx, wy, hitR) {
+            const V = polyVerts(el);
+            for (let i = 0; i < V.length; i++) {
+                const b = V[(i + 1) % V.length];
+                if (Math.hypot(wx - (V[i].x + b.x) / 2, wy - (V[i].y + b.y) / 2) <= hitR) return 'edge:' + i;
+            }
+            return null;
+        }
+
+        function isRotatable2D(el) { return !el.points && !SHAPE_3D_TYPES.includes(el.type); }
+
+        // 把世界座標點轉到元素旋轉前的局部座標（用於命中測試）
+        function toLocal(el, wx, wy) {
+            if (!el.rotation) return { x: wx, y: wy };
+            const b = getElementBounds(el);
+            const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+            const a = -el.rotation * Math.PI / 180;
+            const dx = wx - cx, dy = wy - cy;
+            return { x: cx + dx * Math.cos(a) - dy * Math.sin(a), y: cy + dx * Math.sin(a) + dy * Math.cos(a) };
+        }
+
+        function applyRotation(el) {
+            if (!el.rotation || !isRotatable2D(el)) return;
+            const b = getElementBounds(el);
+            ctx.translate(b.x + b.w / 2, b.y + b.h / 2);
+            ctx.rotate(el.rotation * Math.PI / 180);
+            ctx.translate(-(b.x + b.w / 2), -(b.y + b.h / 2));
+        }
+
+        function drawElement(el) {
+            ctx.save();
+            applyRotation(el);
+            ctx.globalAlpha = el.opacity;
+            ctx.strokeStyle = el.strokeColor;
+            ctx.fillStyle = el.fillColor || 'transparent';
+            ctx.lineWidth = el.strokeWidth;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            if (el.type === 'pen' || el.type === 'highlighter') {
+                if (el.type === 'highlighter') {
+                    ctx.globalAlpha = el.opacity * 0.35;
+                    ctx.lineWidth = el.strokeWidth * 3.5;
+                }
+                if (el.points.length > 0) {
+                    ctx.beginPath();
+                    ctx.moveTo(el.points[0].x, el.points[0].y);
+                    for (let i = 1; i < el.points.length; i++) {
+                        const midX = (el.points[i - 1].x + el.points[i].x) / 2;
+                        const midY = (el.points[i - 1].y + el.points[i].y) / 2;
+                        ctx.quadraticCurveTo(el.points[i - 1].x, el.points[i - 1].y, midX, midY);
+                    }
+                    ctx.lineTo(el.points[el.points.length - 1].x, el.points[el.points.length - 1].y);
+                    ctx.stroke();
+                }
+            } else if (['line', 'dashed', 'arrow', 'double-arrow'].includes(el.type)) {
+                if (el.type === 'dashed') {
+                    ctx.setLineDash([el.strokeWidth * 3, el.strokeWidth * 2.5]);
+                }
+                ctx.beginPath();
+                ctx.moveTo(el.x1, el.y1);
+                ctx.lineTo(el.x2, el.y2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                const headSize = Math.max(10, el.strokeWidth * 3.5);
+                if (el.type === 'arrow' || el.type === 'double-arrow') {
+                    drawArrowHead(ctx, el.x1, el.y1, el.x2, el.y2, headSize);
+                }
+                if (el.type === 'double-arrow') {
+                    drawArrowHead(ctx, el.x2, el.y2, el.x1, el.y1, headSize);
+                }
+            } else if (['rect', 'circle', 'triangle', 'diamond', 'pentagon', 'hexagon', 'parallelogram', 'trapezoid', 'star'].includes(el.type)) {
+                const minX = Math.min(el.x1, el.x2);
+                const minY = Math.min(el.y1, el.y2);
+                const w = Math.abs(el.x2 - el.x1);
+                const h = Math.abs(el.y2 - el.y1);
+                const cx = minX + w / 2;
+                const cy = minY + h / 2;
+
+                ctx.beginPath();
+                if (POLY_TYPES.includes(el.type)) {
+                    const V = polyVerts(el);
+                    V.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+                    ctx.closePath();
+                } else if (el.type === 'circle') {
+                    ctx.ellipse(cx, cy, Math.max(1, w / 2), Math.max(1, h / 2), 0, 0, Math.PI * 2);
+                } else if (el.type === 'triangle') {
+                    ctx.moveTo(cx, minY);
+                    ctx.lineTo(minX + w, minY + h);
+                    ctx.lineTo(minX, minY + h);
+                    ctx.closePath();
+                } else if (el.type === 'diamond') {
+                    ctx.moveTo(cx, minY);
+                    ctx.lineTo(minX + w, cy);
+                    ctx.lineTo(cx, minY + h);
+                    ctx.lineTo(minX, cy);
+                    ctx.closePath();
+                } else if (el.type === 'pentagon' || el.type === 'hexagon') {
+                    const sides = el.type === 'pentagon' ? 5 : 6;
+                    for (let i = 0; i < sides; i++) {
+                        const angle = (i * 2 * Math.PI) / sides - Math.PI / 2;
+                        const px = cx + (w / 2) * Math.cos(angle);
+                        const py = cy + (h / 2) * Math.sin(angle);
+                        if (i === 0) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                    }
+                    ctx.closePath();
+                } else if (el.type === 'star') {
+                    const spikes = 5;
+                    for (let i = 0; i < spikes * 2; i++) {
+                        const rRatio = i % 2 === 0 ? 1 : 0.42;
+                        const angle = (i * Math.PI) / spikes - Math.PI / 2;
+                        const px = cx + (w / 2) * rRatio * Math.cos(angle);
+                        const py = cy + (h / 2) * rRatio * Math.sin(angle);
+                        if (i === 0) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                    }
+                    ctx.closePath();
+                }
+
+                if (el.fillColor && el.fillColor !== 'transparent') {
+                    ctx.fill();
+                }
+                ctx.stroke();
+            } else if (el.type === 'text') {
+                if (!el._editing) {
+                    ctx.font = textFont(el);
+                    ctx.textBaseline = 'top';
+                    ctx.fillStyle = el.strokeColor;
+                    const lh = el.fontSize * 1.3;
+                    el.text.split('\n').forEach((line, i) => ctx.fillText(line, el.x1, el.y1 + i * lh));
+                }
+            } else if (SHAPE_3D_TYPES.includes(el.type)) {
+                draw3DElement(el);
+            }
+
+            ctx.restore();
+        }
+
+        // ---------- Word 風格 3D 圖形：預設視角、斜投影、貼合外框 ----------
+        const CURVED_3D = ['cylinder', 'cone', 'sphere'];
+        function default3DRot(type) {
+            // 圓柱 / 圓錐：略微俯視，使上下底面呈橢圓；其餘維持正面（斜投影）
+            if (type === 'cylinder' || type === 'cone') return { x: -35, y: 0, z: 0 };
+            if (type === 'sphere') return { x: -20, y: 0, z: 0 };
+            // 三角柱：三角形朝向正面，深度往右上延伸（如 Word）
+            if (type === 'prism') return { x: -90, y: 0, z: 0 };
+            return { x: 0, y: 0, z: 0 };
+        }
+        function obliqueK(type) { return CURVED_3D.includes(type) ? 0 : 0.35; }
+
+        // 投影後依外框 (bx,by,w,h) 線性貼合，使外框＝圖形輪廓（拉伸方式與 Word 相同）
+        function fit3D(mesh, rot, k, bx, by, w, h) {
+            const pts = mesh.vertices.map(v => project3DPoint(v, rot, 0, 0, 1, k));
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            pts.forEach(p => {
+                minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+                minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+            });
+            const pw = Math.max(1e-6, maxX - minX), ph = Math.max(1e-6, maxY - minY);
+            return pts.map(p => ({
+                x: bx + (p.x - minX) / pw * w,
+                y: by + (p.y - minY) / ph * h,
+                z: p.z, rx: p.rx, ry: p.ry, rz: p.rz
+            }));
+        }
+
+        // 新建 3D 圖形（單擊）時的預設尺寸：依圖形自然長寬比
+        function natural3DSize(type, base = 160) {
+            const mesh = get3DMesh(type);
+            const pts = mesh.vertices.map(v => project3DPoint(v, default3DRot(type), 0, 0, 1, obliqueK(type)));
+            const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+            const pw = Math.max(...xs) - Math.min(...xs), ph = Math.max(...ys) - Math.min(...ys);
+            const ar = pw / ph;
+            return ar >= 1 ? { w: base, h: base / ar } : { w: base * ar, h: base };
+        }
+
+        function parseHex(hex) {
+            let h = (hex || '#888888').replace('#', '');
+            if (h.length === 3) h = h.split('').map(c => c + c).join('');
+            const n = parseInt(h, 16);
+            if (isNaN(n)) return [136, 136, 136];
+            return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+        }
+        // d > 0：朝光源（變亮，混白）；d < 0：背光（變暗）
+        function shadeColor(hex, d, strength) {
+            const [r0, g0, b0] = parseHex(hex);
+            if (d >= 0) {
+                const t = Math.min(0.6, d * 0.65 * strength);
+                return `rgb(${Math.round(r0 + (255 - r0) * t)},${Math.round(g0 + (255 - g0) * t)},${Math.round(b0 + (255 - b0) * t)})`;
+            }
+            const m = Math.max(0.4, 1 + d * 0.3 * strength);
+            return `rgb(${Math.round(r0 * m)},${Math.round(g0 * m)},${Math.round(b0 * m)})`;
+        }
+
+        const LIGHT_DIR = (() => { const v = [-0.3, -0.8, 0.5]; const l = Math.hypot(...v); return v.map(c => c / l); })();
+
+        /**
+         * 繪製 3D 幾何物件：實心立體（Word 風格）/ 半透明面 / 純線框
+         */
+        function draw3DElement(el) {
+            const bx = Math.min(el.x1, el.x2);
+            const by = Math.min(el.y1, el.y2);
+            const w = Math.max(20, Math.abs(el.x2 - el.x1));
+            const h = Math.max(20, Math.abs(el.y2 - el.y1));
+
+            const mesh = get3DMesh(el.type);
+            const rot = el.rot3d || default3DRot(el.type);
+            const k = obliqueK(el.type);
+            const projected = fit3D(mesh, rot, k, bx, by, w, h);
+
+            if (state.projection.renderMode === 'solid') {
+                drawSolid3D(el, mesh, projected, k, bx, by, w, h);
+            } else {
+                drawTranslucent3D(el, mesh, projected);
+            }
+        }
+
+        function drawSolid3D(el, mesh, P, k, bx, by, w, h) {
+            const hasFill = el.fillColor && el.fillColor !== 'transparent';
+            const curved = CURVED_3D.includes(el.type);
+            const strength = curved ? 0.4 : 1;
+
+            // 球體：以放射狀漸層的橢圓呈現
+            if (el.type === 'sphere') {
+                ctx.save();
+                ctx.translate(bx + w / 2, by + h / 2);
+                ctx.scale(w / 2, h / 2);
+                if (hasFill) {
+                    const g = ctx.createRadialGradient(-0.32, -0.36, 0.05, 0, 0, 1);
+                    g.addColorStop(0, shadeColor(el.fillColor, 0.75, 1));
+                    g.addColorStop(0.55, el.fillColor);
+                    g.addColorStop(1, shadeColor(el.fillColor, -0.8, 1));
+                    ctx.fillStyle = g;
+                }
+                ctx.beginPath();
+                ctx.arc(0, 0, 1, 0, Math.PI * 2);
+                if (hasFill) ctx.fill();
+                ctx.restore();
+                // 經緯線（會隨旋轉移動，只畫正面可見的部分）
+                const cols = SPHERE_LON + 1;
+                ctx.save();
+                ctx.globalAlpha = el.opacity * 0.5;
+                ctx.lineWidth = Math.max(0.8, el.strokeWidth * 0.5);
+                ctx.beginPath();
+                const seg = (a, b) => {
+                    if (P[a].rz > 0.02 && P[b].rz > 0.02) {
+                        ctx.moveTo(P[a].x, P[a].y);
+                        ctx.lineTo(P[b].x, P[b].y);
+                    }
+                };
+                for (let lat = 1; lat < SPHERE_LAT; lat++) {
+                    for (let lon = 0; lon < SPHERE_LON; lon++) seg(lat * cols + lon, lat * cols + lon + 1);
+                }
+                for (let lon = 0; lon < SPHERE_LON; lon += 2) {
+                    for (let lat = 0; lat < SPHERE_LAT; lat++) seg(lat * cols + lon, (lat + 1) * cols + lon);
+                }
+                ctx.stroke();
+                ctx.restore();
+
+                ctx.beginPath();
+                ctx.ellipse(bx + w / 2, by + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+                ctx.stroke();
+                return;
+            }
+
+            // 視線方向（斜投影：(k,-k,1)；一般：(0,0,1)）
+            let V = [k, -k, 1];
+            const vl = Math.hypot(...V); V = V.map(c => c / vl);
+
+            // 網格中心（旋轉後）用於校正面法向朝外
+            const mc = { x: 0, y: 0, z: 0 };
+            P.forEach(p => { mc.x += p.rx; mc.y += p.ry; mc.z += p.rz; });
+            mc.x /= P.length; mc.y /= P.length; mc.z /= P.length;
+
+            const faceInfo = mesh.faces.map(idx => {
+                // Newell 法求面法向
+                let nx = 0, ny = 0, nz = 0, cx = 0, cy = 0, cz = 0;
+                for (let i = 0; i < idx.length; i++) {
+                    const a = P[idx[i]], b = P[idx[(i + 1) % idx.length]];
+                    nx += (a.ry - b.ry) * (a.rz + b.rz);
+                    ny += (a.rz - b.rz) * (a.rx + b.rx);
+                    nz += (a.rx - b.rx) * (a.ry + b.ry);
+                    cx += a.rx; cy += a.ry; cz += a.rz;
+                }
+                cx /= idx.length; cy /= idx.length; cz /= idx.length;
+                let nl = Math.hypot(nx, ny, nz) || 1;
+                let n = [nx / nl, ny / nl, nz / nl];
+                if (n[0] * (cx - mc.x) + n[1] * (cy - mc.y) + n[2] * (cz - mc.z) < 0) n = n.map(c => -c);
+                const visible = n[0] * V[0] + n[1] * V[1] + n[2] * V[2] > 1e-4;
+                const depth = cx * V[0] + cy * V[1] + cz * V[2];
+                const dot = n[0] * LIGHT_DIR[0] + n[1] * LIGHT_DIR[1] + n[2] * LIGHT_DIR[2];
+                return { idx, n, visible, depth, dot };
+            });
+
+            // 由遠到近填色
+            faceInfo.filter(f => f.visible).sort((a, b) => a.depth - b.depth).forEach(f => {
+                ctx.beginPath();
+                f.idx.forEach((vi, i) => i === 0 ? ctx.moveTo(P[vi].x, P[vi].y) : ctx.lineTo(P[vi].x, P[vi].y));
+                ctx.closePath();
+                if (hasFill) {
+                    const col = shadeColor(el.fillColor, f.dot - 0.505, strength);
+                    ctx.fillStyle = col;
+                    ctx.fill();
+                    // 以同色細線蓋住相鄰面之間的抗鋸齒縫隙
+                    ctx.save();
+                    ctx.strokeStyle = col;
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            });
+
+            // 輪廓與銳邊：剪影邊（一側可見一側不可見）＋ 夾角明顯的稜線
+            const edges = new Map();
+            faceInfo.forEach((f, fi) => {
+                for (let i = 0; i < f.idx.length; i++) {
+                    const a = f.idx[i], b = f.idx[(i + 1) % f.idx.length];
+                    const key = a < b ? a + '_' + b : b + '_' + a;
+                    if (!edges.has(key)) edges.set(key, { a, b, faces: [] });
+                    edges.get(key).faces.push(fi);
+                }
+            });
+            ctx.beginPath();
+            edges.forEach(e => {
+                const fs = e.faces.map(i => faceInfo[i]);
+                const vis = fs.filter(f => f.visible);
+                let draw = false;
+                if (vis.length === 1) draw = true;
+                else if (vis.length >= 2) {
+                    const d = vis[0].n[0] * vis[1].n[0] + vis[0].n[1] * vis[1].n[1] + vis[0].n[2] * vis[1].n[2];
+                    draw = d < 0.93;
+                }
+                if (draw) {
+                    ctx.moveTo(P[e.a].x, P[e.a].y);
+                    ctx.lineTo(P[e.b].x, P[e.b].y);
+                }
+            });
+            ctx.stroke();
+        }
+
+        function drawTranslucent3D(el, mesh, projected) {
+            // 計算每個面的平均深度，進行畫家演算法 (Painter's Algorithm) 由遠到近排序
+            const sortedFaces = mesh.faces.map(indices => {
+                const avgZ = indices.reduce((sum, idx) => sum + projected[idx].z, 0) / indices.length;
+                return { indices, avgZ };
+            }).sort((a, b) => a.avgZ - b.avgZ);
+
+            const isWireframe = state.projection.renderMode === 'wire';
+            const hasFill = !isWireframe && el.fillColor && el.fillColor !== 'transparent';
+            const isCurved = ['sphere', 'cylinder', 'cone'].includes(el.type);
+
+            sortedFaces.forEach((face) => {
+                const pts = face.indices.map(i => projected[i]);
+                ctx.beginPath();
+                ctx.moveTo(pts[0].x, pts[0].y);
+                for (let i = 1; i < pts.length; i++) {
+                    ctx.lineTo(pts[i].x, pts[i].y);
+                }
+                ctx.closePath();
+
+                if (hasFill) {
+                    ctx.save();
+                    ctx.fillStyle = el.fillColor;
+                    ctx.globalAlpha = el.opacity * (0.45 + Math.max(0, Math.min(0.4, (face.avgZ + 0.5) * 0.35)));
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                if (isCurved && el.type !== 'sphere') {
+                    const isCap = face.indices.length > 4;
+                    if (isCap) {
+                        ctx.stroke();
+                    } else {
+                        const step = 6;
+                        if (face.indices[0] % step === 0) {
+                            ctx.beginPath();
+                            ctx.moveTo(pts[0].x, pts[0].y);
+                            ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+                            ctx.stroke();
+                        }
+                    }
+                } else {
+                    ctx.save();
+                    if (el.type === 'sphere') {
+                        ctx.lineWidth = Math.max(0.8, el.strokeWidth * 0.55);
+                        ctx.globalAlpha = el.opacity * 0.65;
+                    }
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            });
+        }
+
+        // 取得物件包圍盒 (Bounding Box)
+        function getElementBounds(el) {
+            if (el.type === 'text') {
+                const m = measureTextEl(el);
+                return { x: el.x1, y: el.y1, w: m.w, h: m.h };
+            }
+            if (el.type === 'pen' || el.type === 'highlighter') {
+                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                el.points.forEach(p => {
+                    if (p.x < minX) minX = p.x;
+                    if (p.y < minY) minY = p.y;
+                    if (p.x > maxX) maxX = p.x;
+                    if (p.y > maxY) maxY = p.y;
+                });
+                const pad = el.strokeWidth * 2;
+                return { x: minX - pad, y: minY - pad, w: Math.max(10, maxX - minX + pad * 2), h: Math.max(10, maxY - minY + pad * 2) };
+            }
+            const x = Math.min(el.x1, el.x2);
+            const y = Math.min(el.y1, el.y2);
+            const w = Math.abs(el.x2 - el.x1);
+            const h = Math.abs(el.y2 - el.y1);
+            return { x, y, w, h };
+        }
+
+        // 繪製選取外框與縮放/3D旋轉控制點
+        function drawSelectionBox(el) {
+            const b = getElementBounds(el);
+            const pad = 6 / state.camera.zoom;
+            const bx = b.x - pad;
+            const by = b.y - pad;
+            const bw = b.w + pad * 2;
+            const bh = b.h + pad * 2;
+
+            ctx.save();
+            applyRotation(el);
+            ctx.strokeStyle = '#2563eb';
+            ctx.lineWidth = 1.5 / state.camera.zoom;
+            ctx.setLineDash([4 / state.camera.zoom, 4 / state.camera.zoom]);
+            ctx.strokeRect(bx, by, bw, bh);
+            ctx.setLineDash([]);
+
+            // 四個角落縮放控制點
+            const hs = 8 / state.camera.zoom;
+            const handles = [
+                { x: bx, y: by },
+                { x: bx + bw, y: by },
+                { x: bx + bw, y: by + bh },
+                { x: bx, y: by + bh }
+            ];
+
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#2563eb';
+            ctx.lineWidth = 2 / state.camera.zoom;
+            handles.forEach(h => {
+                ctx.fillRect(h.x - hs / 2, h.y - hs / 2, hs, hs);
+                ctx.strokeRect(h.x - hs / 2, h.y - hs / 2, hs, hs);
+            });
+
+            // 多邊形：每條邊中點的「邊長拉動」控制點（橘色）
+            if (POLY_TYPES.includes(el.type)) {
+                const V = polyVerts(el);
+                const z = state.camera.zoom;
+                V.forEach((a, i) => {
+                    const b = V[(i + 1) % V.length];
+                    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+                    ctx.beginPath();
+                    ctx.arc(mx, my, 5.5 / z, 0, Math.PI * 2);
+                    ctx.fillStyle = '#f59e0b';
+                    ctx.fill();
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1.5 / z;
+                    ctx.stroke();
+                    if (state.dragMode === 'edge') {
+                        const len = Math.round(Math.hypot(b.x - a.x, b.y - a.y));
+                        ctx.font = `${12 / z}px sans-serif`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.lineWidth = 3 / z;
+                        ctx.strokeStyle = '#ffffff';
+                        ctx.strokeText(len, mx, my - 14 / z);
+                        ctx.fillStyle = '#b45309';
+                        ctx.fillText(len, mx, my - 14 / z);
+                    }
+                });
+            }
+
+            // 3D 物件為軌道旋轉點，2D 物件為平面旋轉點（綠色）
+            if (SHAPE_3D_TYPES.includes(el.type) || isRotatable2D(el)) {
+                const rotX = bx + bw / 2;
+                const rotY = by - 24 / state.camera.zoom;
+                ctx.beginPath();
+                ctx.moveTo(bx + bw / 2, by);
+                ctx.lineTo(rotX, rotY);
+                ctx.strokeStyle = '#10b981';
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(rotX, rotY, 6 / state.camera.zoom, 0, Math.PI * 2);
+                ctx.fillStyle = '#10b981';
+                ctx.fill();
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        // 主渲染迴圈
+        function render() {
+            drawBackground();
+
+            ctx.save();
+            ctx.translate(state.camera.x, state.camera.y);
+            ctx.scale(state.camera.zoom, state.camera.zoom);
+
+            state.elements.forEach(el => drawElement(el));
+            if (state.currentElement) {
+                drawElement(state.currentElement);
+            }
+
+            if (state.selectedId) {
+                const selectedEl = state.elements.find(e => e.id === state.selectedId);
+                if (selectedEl) {
+                    drawSelectionBox(selectedEl);
+                }
+            }
+
+            ctx.restore();
+        }
+
+        // ==========================================
+        // 5. 歷史紀錄 (Undo / Redo) 與狀態同步
+        // ==========================================
+        function saveHistory() {
+            const snapshot = JSON.parse(JSON.stringify(state.elements));
+            state.history = state.history.slice(0, state.historyIndex + 1);
+            state.history.push(snapshot);
+            state.historyIndex++;
+            updateHistoryButtons();
+        }
+
+        function undo() {
+            if (state.historyIndex > 0) {
+                state.historyIndex--;
+                state.elements = JSON.parse(JSON.stringify(state.history[state.historyIndex]));
+                state.selectedId = null;
+                updateSelectionUI();
+                updateHistoryButtons();
+                render();
+            }
+        }
+
+        function redo() {
+            if (state.historyIndex < state.history.length - 1) {
+                state.historyIndex++;
+                state.elements = JSON.parse(JSON.stringify(state.history[state.historyIndex]));
+                state.selectedId = null;
+                updateSelectionUI();
+                updateHistoryButtons();
+                render();
+            }
+        }
+
+        function updateHistoryButtons() {
+            document.getElementById('btn-undo').disabled = state.historyIndex <= 0;
+            document.getElementById('btn-redo').disabled = state.historyIndex >= state.history.length - 1;
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0');
+            clearTimeout(toast._timer);
+            toast._timer = setTimeout(() => toast.classList.add('opacity-0'), 2000);
+        }
+
+        // ==========================================
+        // 6. 命中測試與互動邏輯 (滑鼠 / 觸控)
+        // ==========================================
+        function hitTestElement(el, wx, wy) {
+            ({ x: wx, y: wy } = toLocal(el, wx, wy));
+            const b = getElementBounds(el);
+            const tol = Math.max(8, el.strokeWidth) / state.camera.zoom;
+            return wx >= b.x - tol && wx <= b.x + b.w + tol && wy >= b.y - tol && wy <= b.y + b.h + tol;
+        }
+
+        function getHandleAt(el, wx, wy) {
+            ({ x: wx, y: wy } = toLocal(el, wx, wy));
+            const b = getElementBounds(el);
+            const pad = 6 / state.camera.zoom;
+            const bx = b.x - pad, by = b.y - pad, bw = b.w + pad * 2, bh = b.h + pad * 2;
+            const hitR = 12 / state.camera.zoom;
+
+            // 多邊形邊長控制點優先
+            if (POLY_TYPES.includes(el.type)) {
+                const eh = edgeHandleAt(el, wx, wy, 11 / state.camera.zoom);
+                if (eh) return eh;
+            }
+
+            // 檢查旋轉控制點（3D 軌道旋轉 / 2D 平面旋轉）
+            if (SHAPE_3D_TYPES.includes(el.type) || isRotatable2D(el)) {
+                const rx = bx + bw / 2;
+                const ry = by - 24 / state.camera.zoom;
+                if (Math.hypot(wx - rx, wy - ry) <= hitR) return SHAPE_3D_TYPES.includes(el.type) ? 'rotate3d' : 'rotate2d';
+            }
+
+            const corners = [
+                { name: 'nw', x: bx, y: by },
+                { name: 'ne', x: bx + bw, y: by },
+                { name: 'se', x: bx + bw, y: by + bh },
+                { name: 'sw', x: bx, y: by + bh }
+            ];
+            for (const c of corners) {
+                if (Math.hypot(wx - c.x, wy - c.y) <= hitR) return c.name;
+            }
+            return null;
+        }
+
+        function handlePointerDown(e) {
+            // 關閉開啟中的浮動選單
+            document.getElementById('menu-2d').classList.add('hidden');
+            document.getElementById('menu-3d').classList.add('hidden');
+            document.getElementById('menu-export').classList.add('hidden');
+            commitTextEditor();
+
+            const sx = e.clientX;
+            const sy = e.clientY;
+            state.lastPointer = { x: sx, y: sy };
+
+            // 中鍵或抓手工具或按住空白鍵 -> 平移畫布
+            if (e.button === 1 || state.tool === 'pan' || state.spacePressed) {
+                state.isPanning = true;
+                canvas.style.cursor = 'grabbing';
+                return;
+            }
+
+            const wp = screenToWorld(sx, sy);
+            state.startPoint = wp;
+
+            if (state.tool === 'text') {
+                // 於放開滑鼠時才開啟輸入框，避免焦點被瀏覽器搶走
+                state.pendingText = wp;
+                return;
+            }
+
+            if (state.tool === 'select') {
+                // 優先檢查是否點中目前已選取物件的控制點
+                if (state.selectedId) {
+                    const selEl = state.elements.find(el => el.id === state.selectedId);
+                    if (selEl) {
+                        const handle = getHandleAt(selEl, wp.x, wp.y);
+                        if (handle) {
+                            state.isDrawing = true;
+                            if (typeof handle === 'string' && handle.startsWith('edge:')) {
+                                state.dragMode = 'edge';
+                                beginEdgeDrag(selEl, parseInt(handle.slice(5), 10), wp);
+                            } else {
+                                state.dragMode = (handle === 'rotate3d' || handle === 'rotate2d') ? handle : 'resize';
+                            }
+                            state.resizeHandle = handle;
+                            return;
+                        }
+                    }
+                }
+
+                // 由上層往下層搜尋點選的物件
+                let found = null;
+                for (let i = state.elements.length - 1; i >= 0; i--) {
+                    if (hitTestElement(state.elements[i], wp.x, wp.y)) {
+                        found = state.elements[i];
+                        break;
+                    }
+                }
+
+                if (found) {
+                    state.selectedId = found.id;
+                    state.isDrawing = true;
+                    state.dragMode = 'move';
+                } else {
+                    state.selectedId = null;
+                }
+                updateSelectionUI();
+                render();
+                return;
+            }
+
+            if (state.tool === 'eraser') {
+                state.isDrawing = true;
+                eraseAt(wp.x, wp.y);
+                return;
+            }
+
+            // 開始繪製新物件
+            state.isDrawing = true;
+            state.selectedId = null;
+            updateSelectionUI();
+
+            const id = 'el_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+            if (state.tool === 'pen' || state.tool === 'highlighter') {
+                state.currentElement = {
+                    id,
+                    type: state.tool,
+                    points: [wp],
+                    strokeColor: state.strokeColor,
+                    strokeWidth: state.strokeWidth,
+                    opacity: state.opacity
+                };
+            } else if (state.tool === 'shape') {
+                const usePurple = state.activeShape === 'pyramid' && !state.colorTouched;
+                state.currentElement = {
+                    id,
+                    type: state.activeShape,
+                    x1: wp.x,
+                    y1: wp.y,
+                    x2: wp.x,
+                    y2: wp.y,
+                    strokeColor: usePurple ? '#4f46e5' : state.strokeColor,
+                    fillColor: usePurple ? '#ddd6fe' : state.fillColor,
+                    strokeWidth: state.strokeWidth,
+                    opacity: state.opacity,
+                    rot3d: SHAPE_3D_TYPES.includes(state.activeShape) ? default3DRot(state.activeShape) : null
+                };
+            }
+            render();
+        }
+
+        function handlePointerMove(e) {
+            const sx = e.clientX;
+            const sy = e.clientY;
+            const dxScreen = sx - state.lastPointer.x;
+            const dyScreen = sy - state.lastPointer.y;
+            state.lastPointer = { x: sx, y: sy };
+
+            if (state.isPanning) {
+                state.camera.x += dxScreen;
+                state.camera.y += dyScreen;
+                render();
+                return;
+            }
+
+            const wp = screenToWorld(sx, sy);
+
+            if (!state.isDrawing) {
+                // 更新游標提示
+                if (state.tool === 'select' && state.selectedId) {
+                    const selEl = state.elements.find(el => el.id === state.selectedId);
+                    if (selEl) {
+                        const h = getHandleAt(selEl, wp.x, wp.y);
+                        if (h === 'rotate3d' || h === 'rotate2d') canvas.style.cursor = 'grab';
+                        else if (typeof h === 'string' && h.startsWith('edge:')) canvas.style.cursor = 'pointer';
+                        else if (h) canvas.style.cursor = 'nwse-resize';
+                        else if (hitTestElement(selEl, wp.x, wp.y)) canvas.style.cursor = 'move';
+                        else canvas.style.cursor = 'default';
+                    }
+                }
+                return;
+            }
+
+            if (state.tool === 'select' && state.selectedId) {
+                const selEl = state.elements.find(el => el.id === state.selectedId);
+                if (!selEl) return;
+
+                let dx = wp.x - state.startPoint.x;
+                let dy = wp.y - state.startPoint.y;
+                state.startPoint = wp;
+
+                if (state.dragMode === 'edge') {
+                    applyEdgeDrag(selEl, wp, e.shiftKey);
+                } else if (state.dragMode === 'move') {
+                    if (selEl.points) {
+                        selEl.points.forEach(p => { p.x += dx; p.y += dy; });
+                    } else {
+                        selEl.x1 += dx; selEl.y1 += dy;
+                        selEl.x2 += dx; selEl.y2 += dy;
+                    }
+                } else if (state.dragMode === 'rotate2d') {
+                    const b = getElementBounds(selEl);
+                    let ang = Math.atan2(wp.y - (b.y + b.h / 2), wp.x - (b.x + b.w / 2)) * 180 / Math.PI + 90;
+                    if (e.shiftKey) ang = Math.round(ang / 15) * 15;
+                    ang = Math.round(((ang + 540) % 360) - 180);
+                    selEl.rotation = ang;
+                    sync2DSlider(selEl);
+                } else if (state.dragMode === 'rotate3d' && selEl.rot3d) {
+                    selEl.rot3d.y = Math.round(((selEl.rot3d.y + dxScreen * 0.8 + 180) % 360) - 180);
+                    selEl.rot3d.x = Math.max(-180, Math.min(180, Math.round(selEl.rot3d.x + dyScreen * 0.8)));
+                    sync3DSliders(selEl);
+                } else if (state.dragMode === 'resize' && selEl.type === 'text') {
+                    const sx = state.resizeHandle.includes('e') ? 1 : -1;
+                    const sy = state.resizeHandle.includes('s') ? 1 : -1;
+                    const b0 = getElementBounds(selEl);
+                    selEl.fontSize = Math.max(8, Math.min(300, selEl.fontSize + (dx * sx + dy * sy) / 2));
+                    const b1 = getElementBounds(selEl);
+                    if (state.resizeHandle.includes('w')) selEl.x1 += b0.w - b1.w;
+                    if (state.resizeHandle.includes('n')) selEl.y1 += b0.h - b1.h;
+                    selEl.x2 = selEl.x1; selEl.y2 = selEl.y1;
+                } else if (state.dragMode === 'resize' && !selEl.points) {
+                    // 已旋轉的物件：把位移換算到物件自身座標軸
+                    if (selEl.rotation) {
+                        const a = -selEl.rotation * Math.PI / 180;
+                        const ldx = dx * Math.cos(a) - dy * Math.sin(a);
+                        const ldy = dx * Math.sin(a) + dy * Math.cos(a);
+                        dx = ldx; dy = ldy;
+                    }
+                    // 依角落調整外框
+                    if (state.resizeHandle.includes('e')) selEl.x2 += dx;
+                    if (state.resizeHandle.includes('w')) selEl.x1 += dx;
+                    if (state.resizeHandle.includes('s')) selEl.y2 += dy;
+                    if (state.resizeHandle.includes('n')) selEl.y1 += dy;
+                }
+                render();
+                return;
+            }
+
+            if (state.tool === 'eraser') {
+                eraseAt(wp.x, wp.y);
+                return;
+            }
+
+            if (state.currentElement) {
+                if (state.currentElement.points) {
+                    state.currentElement.points.push(wp);
+                } else {
+                    state.currentElement.x2 = wp.x;
+                    state.currentElement.y2 = wp.y;
+                }
+                render();
+            }
+        }
+
+        function handlePointerUp() {
+            if (state.isPanning) {
+                state.isPanning = false;
+                canvas.style.cursor = (state.tool === 'pan' || state.spacePressed) ? 'grab' : 'crosshair';
+                return;
+            }
+
+            if (state.pendingText) {
+                const p = state.pendingText;
+                state.pendingText = null;
+                let hit = null;
+                for (let i = state.elements.length - 1; i >= 0; i--) {
+                    if (state.elements[i].type === 'text' && hitTestElement(state.elements[i], p.x, p.y)) { hit = state.elements[i]; break; }
+                }
+                openTextEditor(p.x, p.y, hit);
+                return;
+            }
+
+            if (!state.isDrawing) return;
+            state.isDrawing = false;
+
+            if (state.tool === 'select' && state.dragMode) {
+                state.dragMode = null;
+                state.edgeStart = null;
+                saveHistory();
+                return;
+            }
+
+            if (state.currentElement) {
+                // 若只是點擊而沒有拖曳出大小，給予預設標準尺寸 (方便直接點擊放入圖形！)
+                if (!state.currentElement.points) {
+                    const dist = Math.hypot(state.currentElement.x2 - state.currentElement.x1, state.currentElement.y2 - state.currentElement.y1);
+                    if (dist < 6) {
+                        let dw = 110, dh = 110;
+                        if (['parallelogram', 'trapezoid'].includes(state.currentElement.type)) { dw = 150; dh = 95; }
+                        if (SHAPE_3D_TYPES.includes(state.currentElement.type)) {
+                            const sz = natural3DSize(state.currentElement.type, 160);
+                            dw = sz.w; dh = sz.h;
+                        }
+                        state.currentElement.x1 -= dw / 2;
+                        state.currentElement.y1 -= dh / 2;
+                        state.currentElement.x2 = state.currentElement.x1 + dw;
+                        state.currentElement.y2 = state.currentElement.y1 + dh;
+                    }
+                }
+
+                state.elements.push(state.currentElement);
+                // 若剛建立的是 2D/3D 圖形，自動選取並切換回選取工具以便直接旋轉或調整
+                if (state.tool === 'shape') {
+                    state.selectedId = state.currentElement.id;
+                    setActiveTool('select');
+                    updateSelectionUI();
+                }
+                state.currentElement = null;
+                saveHistory();
+                render();
+            }
+        }
+
+        // ---------- 文字輸入編輯器 ----------
+        let textEditor = null;
+
+        function openTextEditor(wx, wy, el) {
+            commitTextEditor();
+            const fontSize = el ? el.fontSize : 14 + state.strokeWidth * 2;
+            const color = el ? el.strokeColor : state.strokeColor;
+            const pos = worldToScreen(el ? el.x1 : wx, el ? el.y1 : wy);
+            const ta = document.createElement('textarea');
+            ta.id = 'text-editor';
+            ta.wrap = 'off';
+            ta.rows = 1;
+            ta.placeholder = '輸入文字…';
+            ta.value = el ? el.text : '';
+            Object.assign(ta.style, {
+                position: 'fixed', left: pos.x + 'px', top: pos.y + 'px', zIndex: 45,
+                font: `${fontSize * state.camera.zoom}px ${TEXT_FONT_FAMILY}`,
+                lineHeight: '1.3', color, background: 'rgba(255,255,255,0.7)',
+                border: '1px dashed #2563eb', outline: 'none', padding: '0', margin: '0',
+                resize: 'none', overflow: 'hidden', whiteSpace: 'pre', opacity: el ? el.opacity : state.opacity
+            });
+            const fit = () => {
+                ta.style.width = '0px'; ta.style.height = '0px';
+                ta.style.width = Math.max(100, ta.scrollWidth + 6) + 'px';
+                ta.style.height = Math.max(fontSize * state.camera.zoom * 1.3, ta.scrollHeight) + 'px';
+            };
+            ta.addEventListener('input', fit);
+            ta.addEventListener('keydown', (ev) => {
+                ev.stopPropagation();
+                if (ev.key === 'Escape' || ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter')) {
+                    ev.preventDefault();
+                    commitTextEditor();
+                }
+            });
+            ta.addEventListener('blur', () => commitTextEditor());
+            document.body.appendChild(ta);
+            if (el) { el._editing = true; }
+            textEditor = { ta, el, wx, wy, fontSize, color };
+            fit();
+            ta.focus();
+            ta.select();
+            render();
+        }
+
+        function commitTextEditor() {
+            if (!textEditor) return;
+            const { ta, el, wx, wy, fontSize, color } = textEditor;
+            textEditor = null;
+            const text = ta.value.replace(/\s+$/, '');
+            ta.remove();
+            if (el) {
+                delete el._editing;
+                if (text === '') {
+                    state.elements = state.elements.filter(e => e !== el);
+                    state.selectedId = null;
+                } else {
+                    el.text = text;
+                    state.selectedId = el.id;
+                }
+                saveHistory();
+            } else if (text !== '') {
+                const nel = {
+                    id: 'el_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                    type: 'text', text,
+                    x1: wx, y1: wy, x2: wx, y2: wy,
+                    fontSize, strokeColor: color, fillColor: 'transparent',
+                    strokeWidth: state.strokeWidth, opacity: state.opacity
+                };
+                state.elements.push(nel);
+                state.selectedId = nel.id;
+                saveHistory();
+                setActiveTool('select');
+            }
+            updateSelectionUI();
+            render();
+        }
+
+        canvas.addEventListener('dblclick', (e) => {
+            const wp = screenToWorld(e.clientX, e.clientY);
+            for (let i = state.elements.length - 1; i >= 0; i--) {
+                const el = state.elements[i];
+                if (el.type === 'text' && hitTestElement(el, wp.x, wp.y)) {
+                    state.selectedId = el.id;
+                    openTextEditor(wp.x, wp.y, el);
+                    return;
+                }
+            }
+        });
+
+        function eraseAt(wx, wy) {
+            const beforeLen = state.elements.length;
+            state.elements = state.elements.filter(el => !hitTestElement(el, wx, wy));
+            if (state.elements.length !== beforeLen) {
+                if (!state.elements.some(e => e.id === state.selectedId)) {
+                    state.selectedId = null;
+                    updateSelectionUI();
+                }
+                saveHistory();
+                render();
+            }
+        }
+
+        canvas.addEventListener('pointerdown', handlePointerDown);
+        window.addEventListener('pointermove', handlePointerMove);
+        window.addEventListener('pointerup', handlePointerUp);
+
+        // ==========================================
+        // 7. 畫布縮放 (Zoom) 與滾輪支援
+        // ==========================================
+        function setZoom(newZoom, centerScreenX = window.innerWidth / 2, centerScreenY = window.innerHeight / 2) {
+            const clampedZoom = Math.max(0.15, Math.min(5, newZoom));
+            const wx = (centerScreenX - state.camera.x) / state.camera.zoom;
+            const wy = (centerScreenY - state.camera.y) / state.camera.zoom;
+
+            state.camera.zoom = clampedZoom;
+            state.camera.x = centerScreenX - wx * clampedZoom;
+            state.camera.y = centerScreenY - wy * clampedZoom;
+
+            document.getElementById('btn-zoom-reset').textContent = Math.round(clampedZoom * 100) + '%';
+            render();
+        }
+
+        canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const factor = e.deltaY < 0 ? 1.1 : 0.9;
+            setZoom(state.camera.zoom * factor, e.clientX, e.clientY);
+        }, { passive: false });
+
+        document.getElementById('btn-zoom-in').addEventListener('click', () => setZoom(state.camera.zoom * 1.2));
+        document.getElementById('btn-zoom-out').addEventListener('click', () => setZoom(state.camera.zoom / 1.2));
+        document.getElementById('btn-zoom-reset').addEventListener('click', () => {
+            state.camera = { x: 0, y: 0, zoom: 1 };
+            document.getElementById('btn-zoom-reset').textContent = '100%';
+            render();
+            showToast('視角與縮放已重置為 100%');
+        });
+
+        // ==========================================
+        // 8. UI 控制綁定與透視/正交模式切換
+        // ==========================================
+        function setActiveTool(toolName) {
+            state.tool = toolName;
+            document.querySelectorAll('.tool-btn').forEach(btn => btn.classList.remove('active'));
+            const btnMap = {
+                select: 'tool-select',
+                pan: 'tool-pan',
+                pen: 'tool-pen',
+                highlighter: 'tool-highlighter',
+                text: 'tool-text',
+                eraser: 'tool-eraser'
+            };
+            if (btnMap[toolName]) {
+                document.getElementById(btnMap[toolName]).classList.add('active');
+            } else if (toolName === 'shape') {
+                const is3D = SHAPE_3D_TYPES.includes(state.activeShape);
+                document.getElementById(is3D ? 'btn-3d-menu' : 'btn-2d-menu').classList.add('active');
+            }
+
+            if (toolName === 'pan') canvas.style.cursor = 'grab';
+            else if (toolName === 'select') canvas.style.cursor = 'default';
+            else if (toolName === 'text') canvas.style.cursor = 'text';
+            else canvas.style.cursor = 'crosshair';
+        }
+
+        ['select', 'pan', 'pen', 'highlighter', 'text', 'eraser'].forEach(t => {
+            document.getElementById('tool-' + t).addEventListener('click', () => setActiveTool(t));
+        });
+
+        // 2D 與 3D 選單開關
+        document.getElementById('btn-2d-menu').addEventListener('click', (e) => {
+            e.stopPropagation();
+            document.getElementById('menu-3d').classList.add('hidden');
+            document.getElementById('menu-2d').classList.toggle('hidden');
+        });
+
+        document.getElementById('btn-3d-menu').addEventListener('click', (e) => {
+            e.stopPropagation();
+            document.getElementById('menu-2d').classList.add('hidden');
+            document.getElementById('menu-3d').classList.toggle('hidden');
+        });
+
+        // 選擇 2D 或 3D 圖形元件
+        document.querySelectorAll('.shape-option').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.activeShape = btn.dataset.shape;
+                setActiveTool('shape');
+                document.getElementById('menu-2d').classList.add('hidden');
+                document.getElementById('menu-3d').classList.add('hidden');
+                showToast(`已選擇「${btn.innerText.trim()}」，可在畫布拖曳或直接點擊放置`);
+            });
+        });
+
+        // 透視 vs 無透視切換
+        const btnPerspective = document.getElementById('btn-mode-perspective');
+        const btnOrtho = document.getElementById('btn-mode-ortho');
+        const badgeProj = document.getElementById('projection-badge');
+        const fovGroup = document.getElementById('fov-control-group');
+
+        btnPerspective.addEventListener('click', () => {
+            state.projection.isPerspective = true;
+            btnPerspective.className = 'py-1.5 px-1 rounded-lg text-[11px] font-bold transition bg-white text-indigo-600 shadow-sm';
+            btnOrtho.className = 'py-1.5 px-1 rounded-lg text-[11px] font-medium text-slate-600 hover:text-slate-900 transition';
+            badgeProj.textContent = '透視投影';
+            badgeProj.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700';
+            fovGroup.classList.remove('opacity-40', 'pointer-events-none');
+            render();
+            showToast('已切換為「透視投影」（近大遠小）');
+        });
+
+        btnOrtho.addEventListener('click', () => {
+            state.projection.isPerspective = false;
+            btnOrtho.className = 'py-1.5 px-1 rounded-lg text-[11px] font-bold transition bg-white text-indigo-600 shadow-sm';
+            btnPerspective.className = 'py-1.5 px-1 rounded-lg text-[11px] font-medium text-slate-600 hover:text-slate-900 transition';
+            badgeProj.textContent = '無透視 (平行)';
+            badgeProj.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
+            fovGroup.classList.add('opacity-40', 'pointer-events-none');
+            render();
+            showToast('已切換為「無透視（等角／正交平行投影）」');
+        });
+
+        // FOV 滑桿
+        document.getElementById('slider-fov').addEventListener('input', (e) => {
+            state.projection.fov = parseInt(e.target.value, 10);
+            document.getElementById('fov-value').textContent = state.projection.fov + '°';
+            render();
+        });
+
+        // 3D 著色模式切換（實心立體 / 半透明面 / 純線框）
+        const renderBtns = {
+            solid: document.getElementById('btn-render-solid'),
+            shaded: document.getElementById('btn-render-shaded'),
+            wire: document.getElementById('btn-render-wire')
+        };
+        function setRenderMode(mode) {
+            state.projection.renderMode = mode;
+            Object.entries(renderBtns).forEach(([m, btn]) => {
+                btn.className = m === mode
+                    ? 'px-2 py-1 rounded-lg text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200'
+                    : 'px-2 py-1 rounded-lg text-[11px] font-medium text-slate-600 hover:bg-slate-100 border border-transparent';
+            });
+            render();
+        }
+        Object.entries(renderBtns).forEach(([m, btn]) => btn.addEventListener('click', () => setRenderMode(m)));
+
+        // 選中物件 UI 更新與 3D 旋轉滑桿
+        function updateSelectionUI() {
+            const selActions = document.getElementById('selection-actions');
+            const panel3D = document.getElementById('selected-3d-panel');
+            const panel2D = document.getElementById('selected-2d-panel');
+            const selEl = state.elements.find(e => e.id === state.selectedId);
+
+            if (!selEl) {
+                selActions.classList.add('hidden');
+                panel3D.classList.add('hidden');
+                panel2D.classList.add('hidden');
+                return;
+            }
+            document.getElementById('edge-mode-group').classList.toggle('hidden', !POLY_TYPES.includes(selEl.type));
+            if (isRotatable2D(selEl)) {
+                panel2D.classList.remove('hidden');
+                sync2DSlider(selEl);
+            } else {
+                panel2D.classList.add('hidden');
+            }
+
+            selActions.classList.remove('hidden');
+            if (SHAPE_3D_TYPES.includes(selEl.type)) {
+                panel3D.classList.remove('hidden');
+                sync3DSliders(selEl);
+            } else {
+                panel3D.classList.add('hidden');
+            }
+        }
+
+        const edgeBtns = { single: document.getElementById('btn-edge-single'), equal: document.getElementById('btn-edge-equal') };
+        function setEdgeMode(mode) {
+            state.edgeMode = mode;
+            Object.entries(edgeBtns).forEach(([m, b]) => {
+                b.className = m === mode
+                    ? 'w-full px-2 py-1 rounded-lg text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200'
+                    : 'w-full px-2 py-1 rounded-lg text-[11px] font-medium text-slate-600 hover:bg-slate-100 border border-transparent';
+            });
+        }
+        Object.entries(edgeBtns).forEach(([m, b]) => b.addEventListener('click', () => setEdgeMode(m)));
+
+        function sync2DSlider(el) {
+            const v = el.rotation || 0;
+            document.getElementById('slider-rot-2d').value = v;
+            document.getElementById('rot-2d-val').textContent = v + '°';
+        }
+
+        document.getElementById('slider-rot-2d').addEventListener('input', (e) => {
+            const selEl = state.elements.find(el => el.id === state.selectedId);
+            if (selEl) {
+                selEl.rotation = parseInt(e.target.value, 10);
+                document.getElementById('rot-2d-val').textContent = selEl.rotation + '°';
+                render();
+            }
+        });
+        document.getElementById('slider-rot-2d').addEventListener('change', () => saveHistory());
+        document.getElementById('btn-reset-2d-rot').addEventListener('click', () => {
+            const selEl = state.elements.find(el => el.id === state.selectedId);
+            if (selEl) { selEl.rotation = 0; sync2DSlider(selEl); saveHistory(); render(); }
+        });
+
+        function sync3DSliders(el) {
+            if (!el.rot3d) return;
+            document.getElementById('slider-rot-x').value = el.rot3d.x;
+            document.getElementById('rot-x-val').textContent = el.rot3d.x + '°';
+            document.getElementById('slider-rot-y').value = el.rot3d.y;
+            document.getElementById('rot-y-val').textContent = el.rot3d.y + '°';
+            document.getElementById('slider-rot-z').value = el.rot3d.z;
+            document.getElementById('rot-z-val').textContent = el.rot3d.z + '°';
+        }
+
+        ['x', 'y', 'z'].forEach(axis => {
+            document.getElementById('slider-rot-' + axis).addEventListener('input', (e) => {
+                const selEl = state.elements.find(el => el.id === state.selectedId);
+                if (selEl && selEl.rot3d) {
+                    selEl.rot3d[axis] = parseInt(e.target.value, 10);
+                    document.getElementById(`rot-${axis}-val`).textContent = selEl.rot3d[axis] + '°';
+                    render();
+                }
+            });
+            document.getElementById('slider-rot-' + axis).addEventListener('change', () => saveHistory());
+        });
+
+        document.getElementById('btn-reset-3d-rot').addEventListener('click', () => {
+            const selEl = state.elements.find(el => el.id === state.selectedId);
+            if (selEl && selEl.rot3d) {
+                selEl.rot3d = default3DRot(selEl.type);
+                sync3DSliders(selEl);
+                saveHistory();
+                render();
+            }
+        });
+
+        // 顏色、筆刷粗細、透明度控制
+        function applyPropertyToSelected(prop, value) {
+            const selEl = state.elements.find(el => el.id === state.selectedId);
+            if (prop === 'strokeColor' || prop === 'fillColor') state.colorTouched = true;
+            if (selEl) {
+                selEl[prop] = value;
+                if (selEl.type === 'text' && prop === 'strokeWidth') selEl.fontSize = 14 + value * 2;
+                saveHistory();
+                render();
+            }
+        }
+
+        document.querySelectorAll('#stroke-swatches button').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.strokeColor = btn.dataset.color;
+                document.getElementById('stroke-color-picker').value = state.strokeColor;
+                applyPropertyToSelected('strokeColor', state.strokeColor);
+            });
+        });
+
+        document.getElementById('stroke-color-picker').addEventListener('input', (e) => {
+            state.strokeColor = e.target.value;
+            applyPropertyToSelected('strokeColor', state.strokeColor);
+        });
+
+        document.querySelectorAll('#fill-swatches button').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.fillColor = btn.dataset.fill;
+                if (state.fillColor !== 'transparent') {
+                    document.getElementById('fill-color-picker').value = state.fillColor;
+                }
+                applyPropertyToSelected('fillColor', state.fillColor);
+            });
+        });
+
+        document.getElementById('btn-no-fill').addEventListener('click', () => {
+            state.fillColor = 'transparent';
+            applyPropertyToSelected('fillColor', 'transparent');
+            showToast('已設為無填充');
+        });
+
+        document.getElementById('fill-color-picker').addEventListener('input', (e) => {
+            state.fillColor = e.target.value;
+            applyPropertyToSelected('fillColor', state.fillColor);
+        });
+
+        document.getElementById('slider-width').addEventListener('input', (e) => {
+            state.strokeWidth = parseInt(e.target.value, 10);
+            document.getElementById('stroke-width-val').textContent = state.strokeWidth + ' px';
+            applyPropertyToSelected('strokeWidth', state.strokeWidth);
+        });
+
+        document.getElementById('slider-opacity').addEventListener('input', (e) => {
+            state.opacity = parseInt(e.target.value, 10) / 100;
+            document.getElementById('opacity-val').textContent = e.target.value + '%';
+            applyPropertyToSelected('opacity', state.opacity);
+        });
+
+        // 複製與刪除選中物件
+        document.getElementById('btn-duplicate-obj').addEventListener('click', () => {
+            const selEl = state.elements.find(el => el.id === state.selectedId);
+            if (!selEl) return;
+            const copy = JSON.parse(JSON.stringify(selEl));
+            copy.id = 'el_' + Date.now();
+            if (copy.points) {
+                copy.points.forEach(p => { p.x += 24; p.y += 24; });
+            } else {
+                copy.x1 += 24; copy.y1 += 24; copy.x2 += 24; copy.y2 += 24;
+            }
+            state.elements.push(copy);
+            state.selectedId = copy.id;
+            saveHistory();
+            render();
+        });
+
+        document.getElementById('btn-delete-obj').addEventListener('click', () => {
+            if (!state.selectedId) return;
+            state.elements = state.elements.filter(el => el.id !== state.selectedId);
+            state.selectedId = null;
+            updateSelectionUI();
+            saveHistory();
+            render();
+        });
+
+        // 畫布背景樣式切換
+        document.querySelectorAll('.bg-style-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.bgStyle = btn.dataset.bg;
+                document.querySelectorAll('.bg-style-btn').forEach(b => {
+                    b.className = 'bg-style-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition flex items-center gap-1';
+                });
+                btn.className = 'bg-style-btn active px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-600 transition flex items-center gap-1';
+                render();
+            });
+        });
+
+        // 復原 / 重做 / 清空 / 匯出 PNG
+        document.getElementById('btn-undo').addEventListener('click', undo);
+        document.getElementById('btn-redo').addEventListener('click', redo);
+
+        const modal = document.getElementById('custom-modal');
+        document.getElementById('btn-clear').addEventListener('click', () => modal.classList.remove('hidden'));
+        document.getElementById('modal-cancel').addEventListener('click', () => modal.classList.add('hidden'));
+        document.getElementById('modal-confirm').addEventListener('click', () => {
+            state.elements = [];
+            state.selectedId = null;
+            updateSelectionUI();
+            saveHistory();
+            render();
+            modal.classList.add('hidden');
+            showToast('畫布已清空');
+        });
+
+        // ---------- 匯出圖檔 ----------
+        const exportMenu = document.getElementById('menu-export');
+        document.getElementById('btn-export').addEventListener('click', (e) => {
+            e.stopPropagation();
+            document.getElementById('menu-2d').classList.add('hidden');
+            document.getElementById('menu-3d').classList.add('hidden');
+            const rect = e.currentTarget.getBoundingClientRect();
+            exportMenu.style.left = Math.max(8, Math.min(window.innerWidth - 216, rect.right - 208)) + 'px';
+            exportMenu.classList.toggle('hidden');
+        });
+        exportMenu.addEventListener('click', (e) => e.stopPropagation());
+        document.addEventListener('click', () => exportMenu.classList.add('hidden'));
+
+        function exportImage(fmt, crop) {
+            commitTextEditor();
+            if (state.elements.length === 0) { showToast('畫布是空的，沒有內容可匯出'); return; }
+
+            let rx, ry, rw, rh;
+            if (crop) {
+                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                state.elements.forEach(el => {
+                    const b = getElementBounds(el);
+                    let pad = el.strokeWidth * 2 + 4;
+                    if (SHAPE_3D_TYPES.includes(el.type)) pad += Math.max(b.w, b.h) * 0.35;
+                    if (el.type === 'highlighter') pad += el.strokeWidth * 3;
+                    if (el.rotation) pad += Math.max(b.w, b.h) * 0.5;
+                    minX = Math.min(minX, b.x - pad); minY = Math.min(minY, b.y - pad);
+                    maxX = Math.max(maxX, b.x + b.w + pad); maxY = Math.max(maxY, b.y + b.h + pad);
+                });
+                const margin = 32;
+                rx = minX - margin; ry = minY - margin;
+                rw = maxX - minX + margin * 2; rh = maxY - minY + margin * 2;
+            } else {
+                rx = -state.camera.x / state.camera.zoom;
+                ry = -state.camera.y / state.camera.zoom;
+                rw = window.innerWidth / state.camera.zoom;
+                rh = window.innerHeight / state.camera.zoom;
+            }
+
+            const scale = Math.min(2, 4096 / Math.max(rw, rh));
+            const off = document.createElement('canvas');
+            off.width = Math.max(1, Math.ceil(rw * scale));
+            off.height = Math.max(1, Math.ceil(rh * scale));
+            const octx = off.getContext('2d');
+            if (fmt !== 'png-transparent') {
+                octx.fillStyle = '#ffffff';
+                octx.fillRect(0, 0, off.width, off.height);
+            }
+            octx.setTransform(scale, 0, 0, scale, -rx * scale, -ry * scale);
+
+            const realCtx = ctx;
+            ctx = octx;
+            try {
+                state.elements.forEach(el => drawElement(el));
+            } finally {
+                ctx = realCtx;
+            }
+
+            const isJpg = fmt === 'jpg';
+            const ext = isJpg ? 'jpg' : 'png';
+            off.toBlob((blob) => {
+                if (!blob) { showToast('匯出失敗'); return; }
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.download = `幾何白板作品_${new Date().toISOString().slice(0, 10)}.${ext}`;
+                link.href = url;
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                showToast(`已匯出 ${ext.toUpperCase()} 圖片！`);
+            }, isJpg ? 'image/jpeg' : 'image/png', 0.95);
+            exportMenu.classList.add('hidden');
+        }
+
+        document.querySelectorAll('.export-opt').forEach(btn => {
+            btn.addEventListener('click', () => exportImage(btn.dataset.fmt, document.getElementById('export-crop').checked));
+        });
+
+        // 鍵盤快捷鍵支援
+        window.addEventListener('keydown', (e) => {
+            if (['TEXTAREA', 'INPUT'].includes(document.activeElement.tagName) && document.activeElement.type !== 'range') return;
+            if (e.code === 'Space' && !state.spacePressed) {
+                state.spacePressed = true;
+                canvas.style.cursor = 'grab';
+            }
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+                e.preventDefault();
+                e.shiftKey ? redo() : undo();
+            } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+                e.preventDefault();
+                redo();
+            } else if (e.key === 'Delete' || e.key === 'Backspace') {
+                if (state.selectedId && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+                    document.getElementById('btn-delete-obj').click();
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'Space') {
+                state.spacePressed = false;
+                if (!state.isPanning) {
+                    canvas.style.cursor = state.tool === 'pan' ? 'grab' : (state.tool === 'select' ? 'default' : 'crosshair');
+                }
+            }
+        });
+
+        // ==========================================
+        // 9. 初始化示範幾何物件並啟動應用
+        // ==========================================
+        window.onload = function () {
+            resizeCanvas();
+
+            // 預設在畫布中央放置一個示範立方體與三角錐，讓使用者開啟即可體驗「透視 vs 無透視」切換效果
+            const cx = window.innerWidth / 2;
+            const cy = window.innerHeight / 2;
+
+            // 預設為空白畫布
+            state.elements = [];
+            state.selectedId = null;
+            // 預設使用「無透視」平行投影（類似 Word 立體圖形），可於右側切換為透視
+            document.getElementById('btn-mode-ortho').click();
+            clearTimeout(document.getElementById('toast')._timer);
+            document.getElementById('toast').classList.add('opacity-0');
+            saveHistory();
+            updateSelectionUI();
+            render();
+        };
+    </script>
+</body>
+</html>
