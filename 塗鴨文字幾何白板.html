@@ -13,6 +13,19 @@
     <!-- 引入 Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
     <style>
+        html, body {
+            overscroll-behavior: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-text-size-adjust: 100%;
+        }
+        body { height: 100vh !important; height: 100dvh !important; }
+        canvas { touch-action: none; -webkit-user-drag: none; }
+        @media (pointer: coarse) {
+            input[type=range] { min-height: 28px; }
+            input[type=range]::-webkit-slider-thumb { height: 24px; width: 24px; margin-top: -10px; }
+            .tool-btn, .shape-option, .export-opt { min-height: 44px; }
+        }
         body {
             font-family: 'Inter', 'Noto Sans TC', sans-serif;
             overflow: hidden;
@@ -925,6 +938,7 @@
             el.nv = NV.map(p => ({ x: (p.x - minX) / w, y: (p.y - minY) / h }));
             el.x1 = minX + tx; el.y1 = minY + ty; el.x2 = maxX + tx; el.y2 = maxY + ty;
         }
+        const HIT_SCALE = (window.matchMedia && matchMedia('(pointer: coarse)').matches) ? 1.8 : 1;
         function edgeHandleAt(el, wx, wy, hitR) {
             const V = polyVerts(el);
             for (let i = 0; i < V.length; i++) {
@@ -1511,11 +1525,11 @@
             const b = getElementBounds(el);
             const pad = 6 / state.camera.zoom;
             const bx = b.x - pad, by = b.y - pad, bw = b.w + pad * 2, bh = b.h + pad * 2;
-            const hitR = 12 / state.camera.zoom;
+            const hitR = 12 * HIT_SCALE / state.camera.zoom;
 
             // 多邊形邊長控制點優先
             if (POLY_TYPES.includes(el.type)) {
-                const eh = edgeHandleAt(el, wx, wy, 11 / state.camera.zoom);
+                const eh = edgeHandleAt(el, wx, wy, 11 * HIT_SCALE / state.camera.zoom);
                 if (eh) return eh;
             }
 
@@ -1538,7 +1552,35 @@
             return null;
         }
 
+        // ---------- 觸控：雙指縮放與平移（iPad） ----------
+        const touches = new Map();
+        let pinch = null;
+
+        function pinchMetrics() {
+            const [a, b] = [...touches.values()];
+            return { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+        }
+
         function handlePointerDown(e) {
+            if (e.pointerType === 'touch') {
+                touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                if (touches.size === 2) {
+                    // 第二根手指落下：取消目前單指操作，進入縮放 / 平移
+                    commitTextEditor();
+                    state.isDrawing = false; state.isPanning = false;
+                    state.currentElement = null; state.dragMode = null; state.edgeStart = null; state.pendingText = null;
+                    const m = pinchMetrics();
+                    pinch = {
+                        dist: m.dist, zoom: state.camera.zoom,
+                        wx: (m.mx - state.camera.x) / state.camera.zoom,
+                        wy: (m.my - state.camera.y) / state.camera.zoom
+                    };
+                    render();
+                    return;
+                }
+                if (touches.size > 2) return;
+            }
+            state.textClick = null;
             // 關閉開啟中的浮動選單
             document.getElementById('menu-2d').classList.add('hidden');
             document.getElementById('menu-3d').classList.add('hidden');
@@ -1647,6 +1689,19 @@
         }
 
         function handlePointerMove(e) {
+            if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
+                touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                if (pinch && touches.size >= 2) {
+                    const m = pinchMetrics();
+                    const z = Math.max(0.15, Math.min(5, pinch.zoom * m.dist / pinch.dist));
+                    state.camera.zoom = z;
+                    state.camera.x = m.mx - pinch.wx * z;
+                    state.camera.y = m.my - pinch.wy * z;
+                    document.getElementById('btn-zoom-reset').textContent = Math.round(z * 100) + '%';
+                    render();
+                    return;
+                }
+            }
             const sx = e.clientX;
             const sy = e.clientY;
             const dxScreen = sx - state.lastPointer.x;
@@ -1749,7 +1804,15 @@
             }
         }
 
-        function handlePointerUp() {
+        function handlePointerUp(e) {
+            if (e && e.pointerType === 'touch') {
+                touches.delete(e.pointerId);
+                if (pinch) {
+                    if (touches.size < 2) pinch = null;
+                    state.isDrawing = false;
+                    return;
+                }
+            }
             if (state.isPanning) {
                 state.isPanning = false;
                 canvas.style.cursor = (state.tool === 'pan' || state.spacePressed) ? 'grab' : 'crosshair';
@@ -1763,7 +1826,8 @@
                 for (let i = state.elements.length - 1; i >= 0; i--) {
                     if (state.elements[i].type === 'text' && hitTestElement(state.elements[i], p.x, p.y)) { hit = state.elements[i]; break; }
                 }
-                openTextEditor(p.x, p.y, hit);
+                // 於 click 事件中才開啟輸入框（iOS 需要在點擊手勢內 focus 才會彈出鍵盤）
+                state.textClick = { p, hit };
                 return;
             }
 
@@ -1824,7 +1888,7 @@
             ta.value = el ? el.text : '';
             Object.assign(ta.style, {
                 position: 'fixed', left: pos.x + 'px', top: pos.y + 'px', zIndex: 45,
-                font: `${fontSize * state.camera.zoom}px ${TEXT_FONT_FAMILY}`,
+                font: `${Math.max(16, fontSize * state.camera.zoom)}px ${TEXT_FONT_FAMILY}`,
                 lineHeight: '1.3', color, background: 'rgba(255,255,255,0.7)',
                 border: '1px dashed #2563eb', outline: 'none', padding: '0', margin: '0',
                 resize: 'none', overflow: 'hidden', whiteSpace: 'pre', opacity: el ? el.opacity : state.opacity
@@ -1913,6 +1977,38 @@
         canvas.addEventListener('pointerdown', handlePointerDown);
         window.addEventListener('pointermove', handlePointerMove);
         window.addEventListener('pointerup', handlePointerUp);
+        window.addEventListener('pointercancel', handlePointerUp);
+
+        canvas.addEventListener('click', () => {
+            if (state.textClick) {
+                const { p, hit } = state.textClick;
+                state.textClick = null;
+                openTextEditor(p.x, p.y, hit);
+            }
+        });
+
+        // 雙擊 / 連點兩下編輯既有文字（觸控裝置不會觸發 dblclick）
+        let lastTap = { t: 0, x: 0, y: 0 };
+        canvas.addEventListener('pointerdown', (e) => {
+            if (e.pointerType === 'mouse' || touches.size > 1) return;
+            const now = Date.now();
+            if (now - lastTap.t < 350 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+                const wp = screenToWorld(e.clientX, e.clientY);
+                for (let i = state.elements.length - 1; i >= 0; i--) {
+                    const el = state.elements[i];
+                    if (el.type === 'text' && hitTestElement(el, wp.x, wp.y)) {
+                        state.selectedId = el.id;
+                        state.textClick = { p: wp, hit: el };
+                        break;
+                    }
+                }
+            }
+            lastTap = { t: now, x: e.clientX, y: e.clientY };
+        });
+
+        // 阻止 Safari 的頁面縮放手勢
+        ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev =>
+            document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
 
         // ==========================================
         // 7. 畫布縮放 (Zoom) 與滾輪支援
