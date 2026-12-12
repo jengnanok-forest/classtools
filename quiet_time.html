@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>寧靜時間計時器 · Quiet Time</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Noto Sans TC 與 Inter 字體 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+  
+  <style>
+    /* ==========================================================================
+       鮮明高對比且具質感的現代色彩主題 (Vibrant & Luminous Palettes)
+       ========================================================================== */
+    :root, [data-theme="sunset"] {
+      /* 1. 落日珊瑚與暖金 (Sunset Coral & Warm Gold) */
+      --bg-gradient: radial-gradient(circle at 20% 15%, #FFF1EB 0%, #FFE4D6 45%, #FBD3C4 100%);
+      --bg-surface: rgba(255, 255, 255, 0.78);
+      --text-primary: #2D181B;
+      --text-secondary: #7E4850;
+      --accent-primary: #FF5E62;
+      --accent-secondary: #FF9966;
+      --accent-gradient: linear-gradient(135deg, #FF5E62 0%, #FF9966 100%);
+      --countdown-gradient: linear-gradient(135deg, #F59E0B 0%, #EF4444 100%);
+      --ring-track: rgba(255, 94, 98, 0.16);
+      --ring-stroke: #FF5E62;
+      --ring-return-stroke: #F59E0B;
+      --halo-glow: rgba(255, 94, 98, 0.35);
+      --border-subtle: rgba(255, 94, 98, 0.25);
+      --shadow-glow: 0 12px 32px -6px rgba(255, 94, 98, 0.42);
+    }
+
+    [data-theme="aurora"] {
+      /* 2. 極光翡翠與青藍 (Aurora Emerald & Cyan) */
+      --bg-gradient: radial-gradient(circle at 80% 15%, #E6FFF7 0%, #D1FAE5 50%, #CCFBF1 100%);
+      --bg-surface: rgba(255, 255, 255, 0.8);
+      --text-primary: #06372C;
+      --text-secondary: #1E6B58;
+      --accent-primary: #059669;
+      --accent-secondary: #06B6D4;
+      --accent-gradient: linear-gradient(135deg, #059669 0%, #06B6D4 100%);
+      --countdown-gradient: linear-gradient(135deg, #0284C7 0%, #10B981 100%);
+      --ring-track: rgba(5, 150, 105, 0.16);
+      --ring-stroke: #059669;
+      --ring-return-stroke: #0284C7;
+      --halo-glow: rgba(6, 182, 212, 0.35);
+      --border-subtle: rgba(5, 150, 105, 0.25);
+      --shadow-glow: 0 12px 32px -6px rgba(5, 150, 105, 0.4);
+    }
+
+    [data-theme="violet"] {
+      /* 3. 電光紫羅蘭與琥珀金 (Electric Violet & Amber) */
+      --bg-gradient: radial-gradient(circle at 50% 10%, #F5F3FF 0%, #EDE9FE 50%, #E0E7FF 100%);
+      --bg-surface: rgba(255, 255, 255, 0.82);
+      --text-primary: #1E133D;
+      --text-secondary: #5B468A;
+      --accent-primary: #7C3AED;
+      --accent-secondary: #EC4899;
+      --accent-gradient: linear-gradient(135deg, #7C3AED 0%, #EC4899 100%);
+      --countdown-gradient: linear-gradient(135deg, #F59E0B 0%, #D946EF 100%);
+      --ring-track: rgba(124, 58, 237, 0.16);
+      --ring-stroke: #7C3AED;
+      --ring-return-stroke: #F59E0B;
+      --halo-glow: rgba(124, 58, 237, 0.34);
+      --border-subtle: rgba(124, 58, 237, 0.25);
+      --shadow-glow: 0 12px 32px -6px rgba(124, 58, 237, 0.42);
+    }
+
+    [data-theme="midnight"] {
+      /* 4. 深邃午夜與螢光青綠 (Deep Midnight & Luminous Teal) */
+      --bg-gradient: radial-gradient(circle at 50% 20%, #132238 0%, #0B1320 60%, #060B14 100%);
+      --bg-surface: rgba(19, 34, 56, 0.78);
+      --text-primary: #F8FAFC;
+      --text-secondary: #94A3B8;
+      --accent-primary: #14B8A6;
+      --accent-secondary: #38BDF8;
+      --accent-gradient: linear-gradient(135deg, #14B8A6 0%, #38BDF8 100%);
+      --countdown-gradient: linear-gradient(135deg, #FB7185 0%, #F59E0B 100%);
+      --ring-track: rgba(56, 189, 248, 0.18);
+      --ring-stroke: #2DD4BF;
+      --ring-return-stroke: #FB7185;
+      --halo-glow: rgba(45, 212, 191, 0.32);
+      --border-subtle: rgba(56, 189, 248, 0.28);
+      --shadow-glow: 0 12px 35px -6px rgba(20, 184, 166, 0.45);
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background: var(--bg-gradient);
+      color: var(--text-primary);
+      transition: background 0.6s ease, color 0.5s ease;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    /* 等寬數字確保分秒跳動時視覺穩定不晃動 */
+    .tabular-nums-strict {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum";
+    }
+
+    /* 呼吸光暈動畫 (8 秒吸吐節奏) */
+    @keyframes breathe-halo {
+      0%, 100% {
+        transform: scale(0.94);
+        opacity: 0.45;
+      }
+      50% {
+        transform: scale(1.08);
+        opacity: 0.9;
+      }
+    }
+
+    .breathing-active {
+      animation: breathe-halo 8s ease-in-out infinite;
+    }
+
+    /* 回流倒數時的微脈衝光暈 */
+    @keyframes return-pulse {
+      0%, 100% {
+        transform: scale(0.96);
+        opacity: 0.55;
+      }
+      50% {
+        transform: scale(1.05);
+        opacity: 0.85;
+      }
+    }
+
+    .returning-active {
+      animation: return-pulse 3s ease-in-out infinite;
+    }
+
+    .breathing-idle {
+      transform: scale(0.96);
+      opacity: 0.35;
+      transition: all 0.8s ease;
+    }
+
+    /* SVG 進度圓環設定 */
+    .progress-ring-circle {
+      transition: stroke 0.5s ease;
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+
+    /* 主行動按鈕漸層與陰影 */
+    .primary-action-btn {
+      background: var(--accent-gradient);
+      box-shadow: var(--shadow-glow);
+      transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .primary-action-btn:hover {
+      transform: translateY(-2px) scale(1.02);
+      filter: brightness(1.06);
+    }
+    .primary-action-btn:active {
+      transform: translateY(0) scale(0.97);
+    }
+
+    .primary-action-btn.is-returning-btn {
+      background: var(--countdown-gradient);
+    }
+
+    /* 階段徽章樣式 */
+    .phase-badge {
+      background-color: var(--bg-surface);
+      border-color: var(--border-subtle);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+    }
+
+    /* 自訂音量滑桿 */
+    input[type="range"] {
+      -webkit-appearance: none;
+      background: transparent;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 5px;
+      border-radius: 999px;
+      background: var(--ring-track);
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      height: 15px;
+      width: 15px;
+      border-radius: 50%;
+      background: var(--accent-primary);
+      margin-top: -5px;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+      transition: transform 0.2s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+  </style>
+</head>
+
+<body data-theme="sunset" class="min-h-screen flex flex-col justify-between items-center p-5 sm:p-8 overflow-x-hidden">
+
+  <!-- 頂部導覽列：極簡品牌標題（移除右上角顏色切換按鈕，改為每次自動變換不同主題色） -->
+  <header class="w-full max-w-4xl flex items-center justify-between gap-4 z-10">
+    <div class="flex items-center gap-3">
+      <span class="w-3.5 h-3.5 rounded-full shadow-sm" style="background: var(--accent-gradient);"></span>
+      <h1 class="text-lg sm:text-xl font-semibold tracking-wider">寧靜時間</h1>
+    </div>
+
+    <!-- 當前自動搭配的主題名稱微標 -->
+    <div class="px-3.5 py-1.5 rounded-full border backdrop-blur-md text-xs font-medium tracking-wider opacity-85" style="background-color: var(--bg-surface); border-color: var(--border-subtle); color: var(--text-secondary);">
+      <span id="currentThemeName">落日珊瑚暖金</span>
+    </div>
+  </header>
+
+  <!-- 中央主工作區：左側計時圓環 + 右側控制與環境音面板 -->
+  <main class="flex-1 flex flex-col md:flex-row items-center justify-center w-full max-w-4xl gap-8 md:gap-14 my-auto py-4 relative">
+    
+    <!-- 左側：狀態標籤與發光圓環計時器 -->
+    <section class="flex flex-col items-center justify-center shrink-0">
+      <!-- 階段狀態指示膠囊 -->
+      <div id="phaseBadge" class="phase-badge px-4 py-1.5 rounded-full border backdrop-blur-md flex items-center gap-2 mb-5 transition-all duration-500">
+        <span id="phaseDot" class="w-2 h-2 rounded-full transition-colors duration-500" style="background-color: var(--accent-primary);"></span>
+        <span id="phaseText" class="text-xs sm:text-sm font-medium tracking-widest">準備開始正計時</span>
+      </div>
+
+      <!-- 發光圓環與大字體時間顯示容器 -->
+      <div class="relative w-72 h-72 sm:w-80 sm:h-80 flex items-center justify-center">
+        
+        <!-- 動態呼吸發光背景光暈 -->
+        <div id="breathingHalo" class="absolute inset-2 rounded-full blur-2xl breathing-idle pointer-events-none" style="background: radial-gradient(circle, var(--halo-glow) 0%, transparent 70%);"></div>
+
+        <!-- 精緻白色/毛玻璃內圓底盤 -->
+        <div class="absolute inset-6 rounded-full border backdrop-blur-md shadow-inner transition-colors duration-500" style="background-color: var(--bg-surface); border-color: var(--border-subtle);"></div>
+
+        <!-- SVG 雙向動態圓環 -->
+        <svg class="w-full h-full relative z-10 drop-shadow-md" viewBox="0 0 280 280">
+          <!-- 背景軌道 -->
+          <circle
+            cx="140"
+            cy="140"
+            r="122"
+            fill="none"
+            stroke-width="6"
+            style="stroke: var(--ring-track); transition: stroke 0.5s ease;"
+          />
+          <!-- 動態進度圓環 -->
+          <circle
+            id="progressCircle"
+            class="progress-ring-circle"
+            cx="140"
+            cy="140"
+            r="122"
+            fill="none"
+            stroke-width="7"
+            stroke-linecap="round"
+            style="stroke: var(--ring-stroke);"
+          />
+        </svg>
+
+        <!-- 圓環中央分秒顯示 -->
+        <div class="absolute inset-0 z-20 flex flex-col items-center justify-center">
+          
+          <!-- 呼吸引導 / 回流提示微標 -->
+          <div id="breathGuideText" class="text-xs sm:text-sm font-medium tracking-widest mb-1.5 transition-colors duration-500" style="color: var(--text-secondary);">
+            靜心 · 覺察
+          </div>
+
+          <!-- 分 : 秒 清晰高對比數字 -->
+          <div class="flex items-baseline justify-center gap-1.5 sm:gap-2 tabular-nums-strict">
+            <span id="minDisplay" class="text-6xl sm:text-7xl font-semibold tracking-tight">00</span>
+            <span class="text-4xl sm:text-5xl font-light opacity-50 pb-2">:</span>
+            <span id="secDisplay" class="text-6xl sm:text-7xl font-semibold tracking-tight">00</span>
+          </div>
+
+          <!-- 分 / 秒 單位標示 -->
+          <div class="flex items-center gap-16 sm:gap-20 text-xs font-medium tracking-widest mt-2 opacity-60">
+            <span>分</span>
+            <span>秒</span>
+          </div>
+
+          <!-- 回流倒數總時長參考標籤 (僅在回流倒數階段顯示) -->
+          <div id="returnOriginTag" class="mt-2.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full opacity-0 transition-opacity duration-300" style="background-color: var(--ring-track); color: var(--text-secondary);">
+            原累計 00:00
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右側：主控制按鈕區與環境音設定面板 -->
+    <aside class="w-full max-w-sm flex flex-col items-stretch justify-center gap-5 z-20">
+      
+      <!-- 主控制操作卡片 -->
+      <div class="p-6 rounded-3xl border backdrop-blur-md shadow-sm flex flex-col items-center text-center gap-4 transition-colors duration-500" style="background-color: var(--bg-surface); border-color: var(--border-subtle);">
+        <p id="controlHintText" class="text-xs sm:text-sm font-medium leading-relaxed" style="color: var(--text-secondary);">
+          點擊開始向上累計靜心時間，隨時可停止並回流倒數。
+        </p>
+
+        <div class="w-full flex items-center justify-center gap-3">
+          <!-- 核心主按鈕：開始寧靜 -> 停止並回流倒數 -> 返回正計時 -->
+          <button
+            id="mainActionBtn"
+            class="primary-action-btn flex-1 px-6 py-4 rounded-full text-white text-base font-semibold tracking-wider flex items-center justify-center gap-2.5 cursor-pointer"
+          >
+            <!-- 播放圖示 -->
+            <svg id="iconPlay" class="w-5 h-5 fill-current shrink-0" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <!-- 停止方塊圖示 -->
+            <svg id="iconStop" class="w-5 h-5 fill-current hidden shrink-0" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+            <!-- 返回正計時（接續向上）圖示 -->
+            <svg id="iconReturn" class="w-5 h-5 hidden shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/>
+            </svg>
+            <span id="mainActionText">開始寧靜</span>
+          </button>
+
+          <!-- 立即歸零重設鈕 (在計時中或回流倒數中顯示) -->
+          <button
+            id="resetBtn"
+            title="立即歸零重設"
+            class="hidden p-4 rounded-full border backdrop-blur-md transition-all duration-300 hover:scale-105 active:scale-95 shadow-sm shrink-0 cursor-pointer"
+            style="background-color: var(--bg-surface); border-color: var(--border-subtle); color: var(--text-primary);"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 環境音與音量微調卡片 (移至右側) -->
+      <div class="p-5 rounded-3xl border backdrop-blur-md shadow-sm flex flex-col gap-4 transition-colors duration-500" style="background-color: var(--bg-surface); border-color: var(--border-subtle);">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold tracking-wider opacity-75">環境聲景</span>
+          <span id="ambientStatusLabel" class="text-[11px] font-medium px-2 py-0.5 rounded-full" style="background-color: var(--ring-track); color: var(--text-secondary);">目前靜音</span>
+        </div>
+
+        <!-- 環境音按鈕群 -->
+      <!-- 環境音與音量微調卡片（自動搭配不同自然背景聲景，無需手動切換按鈕） -->
+      <div class="p-5 rounded-3xl border backdrop-blur-md shadow-sm flex flex-col gap-3.5 transition-colors duration-500" style="background-color: var(--bg-surface); border-color: var(--border-subtle);">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold tracking-wider opacity-75">自動環境聲景</span>
+          <span id="ambientStatusLabel" class="text-xs font-medium px-2.5 py-0.5 rounded-full" style="background-color: var(--ring-track); color: var(--text-secondary);">開始後自動播放</span>
+        </div>
+
+        <!-- 音量微調滑桿（拉至最左即可靜音） -->
+        <div class="flex items-center gap-3 pt-1">
+          <button id="muteToggleBtn" title="切換靜音 / 恢復音量" class="opacity-75 hover:opacity-100 transition-opacity cursor-pointer shrink-0">
+            <svg id="iconVolumeOn" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+            </svg>
+            <svg id="iconVolumeMuted" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+            </svg>
+          </button>
+          <input id="volumeSlider" type="range" min="0" max="1" step="0.01" value="0.38" aria-label="背景環境音音量" class="w-full" />
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- 底部極簡留白對稱區 -->
+  <div class="h-2"></div>
+
+  <!-- 回流倒數歸零後的溫柔完成提示彈窗 -->
+  <div id="completionModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 opacity-0 pointer-events-none transition-opacity duration-500" style="background-color: rgba(10, 15, 25, 0.45); backdrop-filter: blur(8px);">
+    <div id="completionCard" class="w-full max-w-sm p-8 rounded-3xl border text-center shadow-2xl transform scale-95 transition-transform duration-500" style="background-color: var(--bg-surface); border-color: var(--border-subtle); backdrop-filter: blur(16px);">
+      <!-- 發光頌缽完成徽章 -->
+      <div class="w-16 h-16 mx-auto mb-5 rounded-full flex items-center justify-center text-white shadow-lg" style="background: var(--accent-gradient);">
+        <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+        </svg>
+      </div>
+      
+      <h2 class="text-xl font-bold tracking-wide mb-2">時間回流圓滿歸零</h2>
+      <p id="completionSummary" class="text-sm leading-relaxed opacity-80 mb-7">
+        已完成本次正計時與回流倒數。<br>畫面已重設為 00:00，隨時可再次開啟寧靜。
+      </p>
+
+      <button id="closeModalBtn" class="primary-action-btn w-full py-3.5 rounded-full text-white text-sm font-semibold tracking-wider cursor-pointer">
+        完成並返回 00:00
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 寧靜時間計時器 (Quiet Time Timer) - 正計時與自動回流倒數版
+     * 狀態機流轉 (State Machine):
+     *   1. 'idle'      : 初始靜止狀態，顯示 00:00，按鈕為「開始寧靜」。
+     *   2. 'countingUp': 正計時中，從 00:00 向上累計分與秒，按鈕變為「停止」。
+     *   3. 'returning' : 使用者按下「停止」後，立即將正計時累計的精確秒數自動倒數回 00:00，
+     *                    進度圓環從 100% 順暢縮減至 0%，歸零後敲響頌缽並自動停止重設。
+     */
+
+    // ==========================================================================
+    // 1. Web Audio API 療癒頌缽與環境音合成引擎
+    // ==========================================================================
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.ambientType = 'off';
+        this.ambientVolume = 0.35;
+        this.ambientNodes = null;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      /**
+       * 播放不同階段的頌缽共鳴音
+       * @param {'start' | 'transition' | 'resume' | 'complete'} stage
+       */
+      playChime(stage = 'start') {
+        try {
+          this.init();
+          const now = this.ctx.currentTime;
+
+          // 依據階段選擇不同和弦泛音
+          let partials = [320, 640, 960, 1600]; // start: 清澈啟始音
+          let duration = 4.2;
+
+          if (stage === 'transition') {
+            // 按下停止進入回流倒數時的溫潤轉折音 (G4 泛音)
+            partials = [392, 784, 1176];
+            duration = 3.5;
+          } else if (stage === 'resume') {
+            // 從回流倒數中切換「返回正計時」時的輕快上揚泛音 (A4 泛音)
+            partials = [440, 880, 1320];
+            duration = 3.2;
+          } else if (stage === 'complete') {
+            // 倒數歸零時的圓滿和諧泛音 (C4 + G4 雙重共鳴)
+            partials = [261.63, 392.00, 523.25, 783.99, 1046.50];
+            duration = 6.0;
+          }
+
+          partials.forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+
+            const peak = (0.18 / (idx + 1));
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.exponentialRampToValueAtTime(peak, now + 0.04);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + duration + 0.1);
+          });
+        } catch (err) {
+          console.warn('Audio playback skipped:', err);
+        }
+      }
+
+      /**
+       * 切換環境白噪音（柔和細雨 / 山林微風 / 靜音）
+       */
+      setAmbient(type) {
+        this.ambientType = type;
+        this.stopAmbient();
+        if (type === 'off') return;
+
+        try {
+          this.init();
+          const bufferSize = this.ctx.sampleRate * 2;
+          const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const output = noiseBuffer.getChannelData(0);
+
+          // 產生粉紅噪音基底
+          let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+          for (let i = 0; i < bufferSize; i++) {
+            const white = Math.random() * 2 - 1;
+            b0 = 0.99886 * b0 + white * 0.0555179;
+            b1 = 0.99332 * b1 + white * 0.0750759;
+            b2 = 0.96900 * b2 + white * 0.1538520;
+            b3 = 0.86650 * b3 + white * 0.3104856;
+            b4 = 0.55000 * b4 + white * 0.5329522;
+            b5 = -0.7616 * b5 - white * 0.0168980;
+            output[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.05;
+            b6 = white * 0.115926;
+          }
+
+          const noiseSource = this.ctx.createBufferSource();
+          noiseSource.buffer = noiseBuffer;
+          noiseSource.loop = true;
+
+          const filter = this.ctx.createBiquadFilter();
+          if (type === 'rain') {
+            filter.type = 'bandpass';
+            filter.frequency.value = 1100;
+            filter.Q.value = 0.7;
+          } else if (type === 'stream') {
+            filter.type = 'bandpass';
+            filter.frequency.value = 680;
+            filter.Q.value = 1.1;
+          } else {
+            filter.type = 'lowpass';
+            filter.frequency.value = 380;
+            filter.Q.value = 1.5;
+          }
+
+          const masterGain = this.ctx.createGain();
+          masterGain.gain.setValueAtTime(this.ambientVolume * 0.65, this.ctx.currentTime);
+
+          noiseSource.connect(filter);
+          filter.connect(masterGain);
+          masterGain.connect(this.ctx.destination);
+          noiseSource.start();
+
+          this.ambientNodes = { noiseSource, masterGain };
+        } catch (err) {
+          console.warn('Ambient audio skipped:', err);
+        }
+      }
+
+      setVolume(val) {
+        this.ambientVolume = parseFloat(val);
+        if (this.ambientNodes && this.ctx) {
+          this.ambientNodes.masterGain.gain.setTargetAtTime(
+            this.ambientVolume * 0.65,
+            this.ctx.currentTime,
+            0.05
+          );
+        }
+      }
+
+      stopAmbient() {
+        if (this.ambientNodes) {
+          try {
+            this.ambientNodes.noiseSource.stop();
+            this.ambientNodes.noiseSource.disconnect();
+          } catch (e) {}
+          this.ambientNodes = null;
+        }
+      }
+    }
+
+    // ==========================================================================
+    // 2. 狀態管理、DOM 元素快取與自動主題／聲景輪替引擎
+    // ==========================================================================
+    const soundEngine = new SoundEngine();
+
+    const state = {
+      phase: 'idle', // 'idle' | 'countingUp' | 'returning'
+      elapsedSeconds: 0,
+      returnTotalSeconds: 0,
+      returnRemaining: 0,
+      lastTimestamp: 0,
+      cycleStartTime: 0,
+      rafId: null
+    };
+
+    const els = {
+      currentThemeName: document.getElementById('currentThemeName'),
+      phaseBadge: document.getElementById('phaseBadge'),
+      phaseDot: document.getElementById('phaseDot'),
+      phaseText: document.getElementById('phaseText'),
+      breathingHalo: document.getElementById('breathingHalo'),
+      progressCircle: document.getElementById('progressCircle'),
+      breathGuideText: document.getElementById('breathGuideText'),
+      minDisplay: document.getElementById('minDisplay'),
+      secDisplay: document.getElementById('secDisplay'),
+      returnOriginTag: document.getElementById('returnOriginTag'),
+      controlHintText: document.getElementById('controlHintText'),
+      mainActionBtn: document.getElementById('mainActionBtn'),
+      mainActionText: document.getElementById('mainActionText'),
+      iconPlay: document.getElementById('iconPlay'),
+      iconStop: document.getElementById('iconStop'),
+      iconReturn: document.getElementById('iconReturn'),
+      resetBtn: document.getElementById('resetBtn'),
+      ambientStatusLabel: document.getElementById('ambientStatusLabel'),
+      muteToggleBtn: document.getElementById('muteToggleBtn'),
+      iconVolumeOn: document.getElementById('iconVolumeOn'),
+      iconVolumeMuted: document.getElementById('iconVolumeMuted'),
+      volumeSlider: document.getElementById('volumeSlider'),
+      completionModal: document.getElementById('completionModal'),
+      completionCard: document.getElementById('completionCard'),
+      completionSummary: document.getElementById('completionSummary'),
+      closeModalBtn: document.getElementById('closeModalBtn')
+    };
+
+    // 主題與聲景自動輪替設定（確保每次都切換至不同色彩與不同自然聲音）
+    const THEMES = [
+      { id: 'sunset', name: '落日珊瑚暖金' },
+      { id: 'aurora', name: '極光翡翠青藍' },
+      { id: 'violet', name: '電光紫羅蘭' },
+      { id: 'midnight', name: '深邃午夜青綠' }
+    ];
+
+    const AMBIENTS = [
+      { id: 'rain', name: '柔和細雨' },
+      { id: 'wind', name: '山林微風' },
+      { id: 'stream', name: '林間溪流' }
+    ];
+
+    let lastThemeId = null;
+    let lastAmbientId = null;
+    let savedVolumeBeforeMute = 0.38;
+
+    function applyNextDistinctTheme() {
+      try {
+        const storedLast = localStorage.getItem('quiet_timer_last_theme');
+        if (!lastThemeId && storedLast) lastThemeId = storedLast;
+      } catch (e) {}
+
+      const candidates = THEMES.filter(t => t.id !== lastThemeId);
+      const chosen = candidates[Math.floor(Math.random() * candidates.length)] || THEMES[0];
+      lastThemeId = chosen.id;
+
+      try {
+        localStorage.setItem('quiet_timer_last_theme', chosen.id);
+      } catch (e) {}
+
+      document.body.setAttribute('data-theme', chosen.id);
+      if (els.currentThemeName) {
+        els.currentThemeName.textContent = chosen.name;
+      }
+    }
+
+    function updateAmbientStatusUI() {
+      const vol = parseFloat(els.volumeSlider.value);
+      const isMuted = vol <= 0.001;
+
+      els.iconVolumeOn.classList.toggle('hidden', isMuted);
+      els.iconVolumeMuted.classList.toggle('hidden', !isMuted);
+
+      if (soundEngine.ambientType === 'off') {
+        els.ambientStatusLabel.textContent = isMuted ? '已靜音' : '開始後自動播放';
+      } else {
+        const currentAmbient = AMBIENTS.find(a => a.id === soundEngine.ambientType);
+        const labelName = currentAmbient ? currentAmbient.name : '自然聲景';
+        els.ambientStatusLabel.textContent = isMuted ? `${labelName}（已靜音）` : `播放中 · ${labelName}`;
+      }
+    }
+
+    function playNextDistinctAmbient() {
+      const candidates = AMBIENTS.filter(a => a.id !== lastAmbientId);
+      const chosen = candidates[Math.floor(Math.random() * candidates.length)] || AMBIENTS[0];
+      lastAmbientId = chosen.id;
+
+      soundEngine.setVolume(parseFloat(els.volumeSlider.value));
+      soundEngine.setAmbient(chosen.id);
+      updateAmbientStatusUI();
+    }
+
+    // ==========================================================================
+    // 3. 計時渲染與動畫循環核心 (Render Display & Animation Tick)
+    // ==========================================================================
+    const RING_RADIUS = 122;
+    const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+    els.progressCircle.style.strokeDasharray = `${RING_CIRCUMFERENCE} ${RING_CIRCUMFERENCE}`;
+    els.progressCircle.style.strokeDashoffset = RING_CIRCUMFERENCE;
+
+    function formatMMSS(totalSec) {
+      const safeSec = Math.max(0, Math.floor(totalSec));
+      const mins = Math.floor(safeSec / 60);
+      const secs = safeSec % 60;
+      return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+
+    function renderDisplay() {
+      let displaySec = 0;
+      let progressRatio = 0;
+
+      if (state.phase === 'idle') {
+        displaySec = 0;
+        progressRatio = 0;
+      } else if (state.phase === 'countingUp') {
+        displaySec = Math.floor(state.elapsedSeconds);
+        // 每 60 秒繞行圓環一圈，提供平滑的視覺流動感
+        progressRatio = (state.elapsedSeconds % 60) / 60;
+      } else if (state.phase === 'returning') {
+        displaySec = Math.ceil(state.returnRemaining);
+        progressRatio = state.returnTotalSeconds > 0
+          ? Math.max(0, state.returnRemaining / state.returnTotalSeconds)
+          : 0;
+      }
+
+      const mins = Math.floor(displaySec / 60);
+      const secs = displaySec % 60;
+      els.minDisplay.textContent = String(mins).padStart(2, '0');
+      els.secDisplay.textContent = String(secs).padStart(2, '0');
+
+      const offset = RING_CIRCUMFERENCE * (1 - progressRatio);
+      els.progressCircle.style.strokeDashoffset = offset;
+    }
+
+    function tick(now) {
+      const deltaSec = (now - state.lastTimestamp) / 1000;
+      state.lastTimestamp = now;
+
+      if (state.phase === 'countingUp') {
+        state.elapsedSeconds += deltaSec;
+
+        // 8 秒呼吸節奏引導 (前 4 秒吸氣、後 4 秒吐氣)
+        const breathCycle = ((now - state.cycleStartTime) / 1000) % 8;
+        els.breathGuideText.textContent = breathCycle < 4 ? '緩緩吸氣 · 覺察當下' : '慢慢吐氣 · 放鬆身心';
+
+        renderDisplay();
+        state.rafId = requestAnimationFrame(tick);
+      } else if (state.phase === 'returning') {
+        state.returnRemaining -= deltaSec;
+
+        if (state.returnRemaining <= 0) {
+          state.returnRemaining = 0;
+          renderDisplay();
+          finishReturnCountdown();
+          return;
+        }
+
+        renderDisplay();
+        state.rafId = requestAnimationFrame(tick);
+      }
+    }
+
+    /**
+     * 階段一（或中斷回流後接續）：開始正計時
+     * @param {number} initialSeconds - 起始秒數（全新開始為 0；從回流倒數返回時為尚未歸零的剩餘秒數）
+     */
+    function startCountUp(initialSeconds = 0) {
+      if (state.rafId) cancelAnimationFrame(state.rafId);
+
+      const isResuming = initialSeconds > 0;
+      state.phase = 'countingUp';
+      state.elapsedSeconds = initialSeconds;
+      state.returnTotalSeconds = 0;
+      state.returnRemaining = 0;
+      state.lastTimestamp = performance.now();
+      state.cycleStartTime = performance.now();
+
+      soundEngine.playChime(isResuming ? 'resume' : 'start');
+
+      // 全新開始一輪時，自動搭配不同自然背景聲景（若已在播放則維持或首次開啟）
+      if (!isResuming || soundEngine.ambientType === 'off') {
+        playNextDistinctAmbient();
+      }
+
+      // 更新視覺狀態為「正計時中」
+      els.phaseText.textContent = isResuming ? '已接續正計時中' : '正計時進行中';
+      els.phaseDot.style.backgroundColor = 'var(--accent-primary)';
+      els.phaseDot.classList.add('animate-ping');
+
+      els.progressCircle.style.stroke = 'var(--ring-stroke)';
+      els.breathingHalo.classList.remove('breathing-idle', 'returning-active');
+      els.breathingHalo.classList.add('breathing-active');
+      els.returnOriginTag.classList.add('opacity-0');
+
+      els.controlHintText.textContent = isResuming
+        ? `已從 ${formatMMSS(Math.ceil(initialSeconds))} 接續正計時，隨時可再次停止回流。`
+        : '正計時累計中，按下停止將立即開始回流倒數至 0 秒。';
+
+      // 主按鈕切換為鮮明「停止並回流倒數」狀態
+      els.mainActionBtn.classList.remove('is-returning-btn');
+      els.mainActionText.textContent = '停止並回流倒數';
+      els.iconPlay.classList.add('hidden');
+      els.iconReturn.classList.add('hidden');
+      els.iconStop.classList.remove('hidden');
+
+      els.resetBtn.classList.remove('hidden');
+
+      renderDisplay();
+      state.rafId = requestAnimationFrame(tick);
+    }
+
+    /**
+     * 階段二：按下停止後，立即將正計時累計的時間自動倒數至 0 秒後停止
+     */
+    function triggerReturnCountdown() {
+      if (state.phase !== 'countingUp') return;
+
+      // 取得精確正計時秒數
+      const recordedSeconds = state.elapsedSeconds;
+
+      if (recordedSeconds <= 0.05) {
+        resetToIdle();
+        return;
+      }
+
+      state.phase = 'returning';
+      state.returnTotalSeconds = recordedSeconds;
+      state.returnRemaining = recordedSeconds;
+      state.lastTimestamp = performance.now();
+
+      soundEngine.playChime('transition');
+
+      // 更新視覺狀態為「時間回流倒數中」
+      const formattedOrigin = formatMMSS(Math.round(recordedSeconds));
+      els.phaseText.textContent = '時間回流倒數中 · 歸零即止';
+      els.phaseDot.style.backgroundColor = 'var(--ring-return-stroke)';
+      els.breathGuideText.textContent = '回歸寧靜 · 餘韻沉澱';
+
+      els.returnOriginTag.textContent = `原累計 ${formattedOrigin}`;
+      els.returnOriginTag.classList.remove('opacity-0');
+
+      els.controlHintText.textContent = '倒數歸零前，可隨時點擊下方按鈕以剩餘秒數立即返回正計時。';
+
+      // 圓環切換為回流漸層色，從 100% 開始平滑縮減至 0%
+      els.progressCircle.style.stroke = 'var(--ring-return-stroke)';
+      els.breathingHalo.classList.remove('breathing-active');
+      els.breathingHalo.classList.add('returning-active');
+
+      // 主按鈕切換為「返回正計時」，允許隨時中斷回流並以剩餘時間繼續向上計時
+      els.mainActionBtn.classList.add('is-returning-btn');
+      els.mainActionText.textContent = '返回正計時';
+      els.iconStop.classList.add('hidden');
+      els.iconPlay.classList.add('hidden');
+      els.iconReturn.classList.remove('hidden');
+
+      renderDisplay();
+    }
+
+    /**
+     * 階段三：回流倒數到達 00:00，自動停止並敲響圓滿頌缽
+     */
+    function finishReturnCountdown() {
+      if (state.rafId) cancelAnimationFrame(state.rafId);
+
+      const completedDuration = formatMMSS(Math.round(state.returnTotalSeconds));
+      soundEngine.playChime('complete');
+
+      // 背景狀態重設回 00:00，並自動切換為下一組不同配色主題迎接下一次靜心
+      resetToIdle();
+      applyNextDistinctTheme();
+    }
+
+    /**
+     * 重設回初始 00:00 狀態
+     */
+    function resetToIdle() {
+      if (state.rafId) cancelAnimationFrame(state.rafId);
+
+      state.phase = 'idle';
+      state.elapsedSeconds = 0;
+      state.returnTotalSeconds = 0;
+      state.returnRemaining = 0;
+
+      // 停止環境背景音並重設提示
+      soundEngine.stopAmbient();
+      soundEngine.ambientType = 'off';
+      els.ambientStatusLabel.textContent = '開始後自動播放';
+
+      els.phaseText.textContent = '準備開始正計時';
+      els.phaseDot.style.backgroundColor = 'var(--accent-primary)';
+      els.phaseDot.classList.remove('animate-ping');
+      els.breathGuideText.textContent = '靜心 · 覺察';
+      els.returnOriginTag.classList.add('opacity-0');
+      els.controlHintText.textContent = '點擊開始向上累計靜心時間，隨時可停止並回流倒數。';
+
+      els.progressCircle.style.stroke = 'var(--ring-stroke)';
+      els.breathingHalo.classList.remove('breathing-active', 'returning-active');
+      els.breathingHalo.classList.add('breathing-idle');
+
+      els.mainActionBtn.classList.remove('is-returning-btn');
+      els.mainActionText.textContent = '開始寧靜';
+      els.iconStop.classList.add('hidden');
+      els.iconReturn.classList.add('hidden');
+      els.iconPlay.classList.remove('hidden');
+
+      els.resetBtn.classList.add('hidden');
+
+      renderDisplay();
+    }
+
+    // ==========================================================================
+    // 5. 互動事件監聽
+    // ==========================================================================
+
+    // 主按鈕點擊邏輯：
+    // - 靜止時 ('idle') -> 從 00:00 開始正計時
+    // - 正計時中 ('countingUp') -> 立即停止並啟動回流倒數至 0 秒
+    // - 回流倒數中 ('returning') -> 以尚未回 0 的剩餘秒數為起點，立即返回並開始正計時
+    els.mainActionBtn.addEventListener('click', () => {
+      if (state.phase === 'idle') {
+        startCountUp(0);
+      } else if (state.phase === 'countingUp') {
+        triggerReturnCountdown();
+      } else if (state.phase === 'returning') {
+        const remainingToResume = Math.max(0.1, state.returnRemaining);
+        startCountUp(remainingToResume);
+      }
+    });
+
+    // 立即歸零按鈕
+    els.resetBtn.addEventListener('click', () => {
+      resetToIdle();
+    });
+
+    // 關閉完成提示彈窗
+    els.closeModalBtn.addEventListener('click', () => {
+      els.completionModal.classList.add('opacity-0', 'pointer-events-none');
+      els.completionCard.classList.remove('scale-100');
+      els.completionCard.classList.add('scale-95');
+    });
+
+    // 音量滑桿與一鍵靜音切換
+    els.volumeSlider.addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      if (val > 0) savedVolumeBeforeMute = val;
+      soundEngine.setVolume(val);
+      updateAmbientStatusUI();
+    });
+
+    els.muteToggleBtn.addEventListener('click', () => {
+      const currentVal = parseFloat(els.volumeSlider.value);
+      if (currentVal > 0.001) {
+        savedVolumeBeforeMute = currentVal;
+        els.volumeSlider.value = 0;
+        soundEngine.setVolume(0);
+      } else {
+        const restoreVal = savedVolumeBeforeMute > 0.05 ? savedVolumeBeforeMute : 0.38;
+        els.volumeSlider.value = restoreVal;
+        soundEngine.setVolume(restoreVal);
+      }
+      updateAmbientStatusUI();
+    });
+
+    // 空白鍵快捷控制 (開始 / 停止並回流 / 返回正計時)
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (!els.completionModal.classList.contains('pointer-events-none')) {
+          els.closeModalBtn.click();
+          return;
+        }
+        if (state.phase === 'idle') {
+          startCountUp(0);
+        } else if (state.phase === 'countingUp') {
+          triggerReturnCountdown();
+        } else if (state.phase === 'returning') {
+          const remainingToResume = Math.max(0.1, state.returnRemaining);
+          startCountUp(remainingToResume);
+        }
+      }
+    });
+
+    // 初始化：每次開啟自動套用與上次不同的配色主題並渲染畫面
+    applyNextDistinctTheme();
+    renderDisplay();
+  </script>
+</body>
+</html>
